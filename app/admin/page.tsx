@@ -8,12 +8,15 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
-import { MapPin, Navigation, Loader2, Users, Camera, Upload, X } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { MapPin, Navigation, Loader2, Users, Camera, Upload, X, Zap, Settings } from "lucide-react"
 import Link from "next/link"
 import { useToast } from "@/hooks/use-toast"
 import type { Avatar } from "@/app/avatars/page"
 import AvatarPreview from "@/components/avatar-preview"
 import ProtectedRoute from "@/components/protected-route"
+import ImageConverterComponent from "@/components/image-converter"
+import { ImageConverter } from "@/lib/image-utils"
 import Image from "next/image"
 
 function AdminPageContent() {
@@ -29,6 +32,9 @@ function AdminPageContent() {
   })
   const [selectedImage, setSelectedImage] = useState<File | null>(null)
   const [imagePreview, setImagePreview] = useState<string | null>(null)
+  const [showImageConverter, setShowImageConverter] = useState(false)
+  const [optimizedImage, setOptimizedImage] = useState<File | null>(null)
+  const [imageStats, setImageStats] = useState<{ originalSize: number; newSize: number } | null>(null)
   const { toast } = useToast()
   const [avatars, setAvatars] = useState<Avatar[]>([])
   const [selectedAvatarId, setSelectedAvatarId] = useState<number | null>(null)
@@ -98,17 +104,19 @@ function AdminPageContent() {
       return
     }
 
-    // Validate file size (max 5MB)
-    if (file.size > 5 * 1024 * 1024) {
+    // Validate file size (max 10MB for original, we'll optimize it)
+    if (file.size > 10 * 1024 * 1024) {
       toast({
         title: "Fil for stor",
-        description: "Bildet må være mindre enn 5MB",
+        description: "Bildet må være mindre enn 10MB",
         variant: "destructive",
       })
       return
     }
 
     setSelectedImage(file)
+    setOptimizedImage(null)
+    setImageStats(null)
 
     // Create preview
     const reader = new FileReader()
@@ -116,26 +124,53 @@ function AdminPageContent() {
       setImagePreview(e.target?.result as string)
     }
     reader.readAsDataURL(file)
+
+    // Show converter for optimization
+    setShowImageConverter(true)
+  }
+
+  const handleImageConversion = (convertedFile: File, stats: { originalSize: number; newSize: number }) => {
+    setOptimizedImage(convertedFile)
+    setImageStats(stats)
+    setShowImageConverter(false)
+
+    // Update preview with optimized image
+    const reader = new FileReader()
+    reader.onload = (e) => {
+      setImagePreview(e.target?.result as string)
+    }
+    reader.readAsDataURL(convertedFile)
+
+    toast({
+      title: "Bilde optimalisert!",
+      description: `Filstørrelse redusert fra ${ImageConverter.formatFileSize(stats.originalSize)} til ${ImageConverter.formatFileSize(stats.newSize)}`,
+    })
   }
 
   const removeImage = () => {
     setSelectedImage(null)
+    setOptimizedImage(null)
     setImagePreview(null)
+    setImageStats(null)
+    setShowImageConverter(false)
   }
 
   const uploadImage = async (file: File): Promise<string | null> => {
     try {
       setImageUploading(true)
 
+      // Use optimized image if available, otherwise use original
+      const imageToUpload = optimizedImage || file
+
       // Create unique filename with timestamp and location info
       const timestamp = new Date().toISOString().replace(/[:.]/g, "-")
       const city = formData.city || "unknown"
-      const fileExt = file.name.split(".").pop()
+      const fileExt = imageToUpload.name.split(".").pop()
       const fileName = `${timestamp}_${city.toLowerCase().replace(/\s+/g, "-")}.${fileExt}`
       const filePath = `travel-photos/${fileName}`
 
       // Upload to Supabase Storage
-      const { data, error } = await supabase.storage.from("travel-images").upload(filePath, file, {
+      const { data, error } = await supabase.storage.from("travel-images").upload(filePath, imageToUpload, {
         cacheControl: "3600",
         upsert: false,
       })
@@ -175,7 +210,7 @@ function AdminPageContent() {
       // Upload image if selected
       if (selectedImage) {
         imageUrl = await uploadImage(selectedImage)
-        imageName = selectedImage.name
+        imageName = (optimizedImage || selectedImage).name
 
         if (!imageUrl) {
           // Image upload failed, don't proceed
@@ -203,7 +238,7 @@ function AdminPageContent() {
       toast({
         title: "Posisjon lagt til!",
         description: selectedImage
-          ? "Din nye posisjon og bilde er delt med følgere"
+          ? "Din nye posisjon og optimaliserte bilde er delt med følgere"
           : "Din nye posisjon er delt med følgere",
       })
 
@@ -216,7 +251,9 @@ function AdminPageContent() {
         notes: "",
       })
       setSelectedImage(null)
+      setOptimizedImage(null)
       setImagePreview(null)
+      setImageStats(null)
       setSelectedAvatarId(null)
     } catch (error) {
       console.error("Error adding location:", error)
@@ -230,6 +267,19 @@ function AdminPageContent() {
     }
   }
 
+  // Show image converter modal
+  if (showImageConverter && selectedImage) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-green-50 to-blue-50 p-4 flex items-center justify-center">
+        <ImageConverterComponent
+          originalFile={selectedImage}
+          onConversionComplete={handleImageConversion}
+          onCancel={() => setShowImageConverter(false)}
+        />
+      </div>
+    )
+  }
+
   return (
     <div className="bg-gradient-to-br from-green-50 to-blue-50 p-4 sm:p-6">
       <div className="max-w-2xl mx-auto">
@@ -237,7 +287,7 @@ function AdminPageContent() {
         <div className="text-center mb-6 sm:mb-8">
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">📍 Oppdater Din Posisjon</h1>
           <p className="text-sm sm:text-base text-gray-600 mb-4 px-2">
-            Del din nåværende posisjon og bilder med familie og venner
+            Del din nåværende posisjon og optimaliserte bilder med familie og venner
           </p>
           {avatars.length === 0 && (
             <Link href="/avatars">
@@ -257,7 +307,7 @@ function AdminPageContent() {
               Legg Til Ny Posisjon
             </CardTitle>
             <CardDescription className="text-sm sm:text-base">
-              Bruk GPS eller skriv inn koordinater manuelt, og legg til bilder fra reisen
+              Bruk GPS eller skriv inn koordinater manuelt, og legg til optimaliserte bilder fra reisen
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 sm:space-y-6">
@@ -281,9 +331,9 @@ function AdminPageContent() {
 
               {/* Image Upload Section */}
               <div>
-                <Label className="text-sm sm:text-base font-semibold">📸 Legg til bilde fra reisen</Label>
+                <Label className="text-sm sm:text-base font-semibold">📸 Legg til optimalisert bilde fra reisen</Label>
                 <p className="text-xs sm:text-sm text-gray-600 mb-3">
-                  Last opp et bilde som viser hvor du er eller hva du opplever (maks 5MB)
+                  Last opp et bilde som automatisk optimaliseres for web (maks 10MB original)
                 </p>
 
                 {!imagePreview ? (
@@ -298,7 +348,7 @@ function AdminPageContent() {
                     <label htmlFor="image-upload" className="cursor-pointer">
                       <Camera className="w-12 h-12 text-gray-400 mx-auto mb-2" />
                       <p className="text-sm text-gray-600 mb-1">Klikk for å velge bilde</p>
-                      <p className="text-xs text-gray-500">JPG, PNG, GIF opptil 5MB</p>
+                      <p className="text-xs text-gray-500">Alle formater støttes - optimaliseres automatisk</p>
                     </label>
                   </div>
                 ) : (
@@ -320,8 +370,38 @@ function AdminPageContent() {
                     >
                       <X className="w-4 h-4" />
                     </Button>
-                    <div className="mt-2 p-2 bg-green-50 rounded text-sm text-green-700">
-                      ✅ Bilde valgt: {selectedImage?.name}
+                    <div className="mt-2 space-y-2">
+                      <div className="p-2 bg-green-50 rounded text-sm text-green-700">
+                        ✅ Bilde valgt: {selectedImage?.name}
+                      </div>
+                      {imageStats && (
+                        <div className="flex gap-2 flex-wrap">
+                          <Badge variant="outline" className="text-xs">
+                            <Zap className="w-3 h-3 mr-1" />
+                            Optimalisert
+                          </Badge>
+                          <Badge variant="secondary" className="text-xs">
+                            {ImageConverter.formatFileSize(imageStats.originalSize)} →{" "}
+                            {ImageConverter.formatFileSize(imageStats.newSize)}
+                          </Badge>
+                          <Badge variant="secondary" className="text-xs">
+                            {Math.round(
+                              ((imageStats.originalSize - imageStats.newSize) / imageStats.originalSize) * 100,
+                            )}
+                            % mindre
+                          </Badge>
+                        </div>
+                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setShowImageConverter(true)}
+                        className="w-full"
+                      >
+                        <Settings className="w-4 h-4 mr-2" />
+                        Juster Optimalisering
+                      </Button>
                     </div>
                   </div>
                 )}
@@ -457,7 +537,7 @@ function AdminPageContent() {
                   : imageUploading
                     ? "Laster opp bilde..."
                     : selectedImage
-                      ? "Legg Til Posisjon og Bilde"
+                      ? "Legg Til Posisjon og Optimalisert Bilde"
                       : "Legg Til Posisjon"}
               </Button>
             </form>
@@ -493,8 +573,8 @@ function AdminPageContent() {
             <ul className="text-xs sm:text-sm space-y-1 text-gray-700">
               <li>• Sørg for at posisjonstjenester er aktivert i nettleseren din</li>
               <li>• GPS-knappen fungerer best når du har godt signal</li>
-              <li>• Bilder lastes opp sikkert til Supabase og vises på kartet</li>
-              <li>• Du kan bokmerke denne siden for rask tilgang under reisen</li>
+              <li>• Bilder optimaliseres automatisk for rask lasting og mindre databruk</li>
+              <li>• Du kan justere bildekvalitet og format før opplasting</li>
               <li>• Legg til denne siden på hjemskjermen for enkel mobiltilgang</li>
               <li>• Husk å velge riktig familiemedlem før du legger til posisjon</li>
             </ul>
