@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Trash2, Plus, Palette } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import AvatarPreview from "@/components/avatar-preview"
+import ProtectedRoute from "@/components/protected-route"
 
 export type Avatar = {
   id: number
@@ -80,13 +81,27 @@ const avatarOptions = {
     { value: "glasses", label: "Briller" },
     { value: "sunglasses", label: "Solbriller" },
     { value: "cap", label: "Caps" },
+    { value: "beanie", label: "Lue" },
+    { value: "hat", label: "Hatt" },
+    { value: "cowboy_hat", label: "Cowboyhatt" },
+    { value: "hijab", label: "Hijab" },
+    { value: "headscarf", label: "Skaut" },
+    { value: "turban", label: "Turban" },
     { value: "bow", label: "Sløyfe" },
+    { value: "headband", label: "Hårbånd" },
     { value: "earrings", label: "Øredobber" },
     { value: "necklace", label: "Halskjede" },
+    { value: "watch", label: "Klokke" },
+    { value: "bracelet", label: "Armbånd" },
+    { value: "scarf", label: "Skjerf" },
+    { value: "tie", label: "Slips" },
+    { value: "bowtie", label: "Sløyfe (hals)" },
+    { value: "mask", label: "Maske" },
+    { value: "bandana", label: "Bandana" },
   ],
 }
 
-export default function AvatarsPage() {
+function AvatarsPageContent() {
   const [avatars, setAvatars] = useState<Avatar[]>([])
   const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
@@ -100,6 +115,8 @@ export default function AvatarsPage() {
     clothing_color: "blue",
     accessory: "none",
   })
+  const [editingAvatar, setEditingAvatar] = useState<Avatar | null>(null)
+  const [updating, setUpdating] = useState(false)
   const { toast } = useToast()
 
   useEffect(() => {
@@ -168,6 +185,66 @@ export default function AvatarsPage() {
     }
   }
 
+  const updateAvatar = async () => {
+    if (!editingAvatar || !editingAvatar.name.trim()) {
+      toast({
+        title: "Navn påkrevd",
+        description: "Vennligst skriv inn et navn for avataren",
+        variant: "destructive",
+      })
+      return
+    }
+
+    setUpdating(true)
+    try {
+      const { data, error } = await supabase
+        .from("avatars")
+        .update({
+          name: editingAvatar.name,
+          hair_style: editingAvatar.hair_style,
+          hair_color: editingAvatar.hair_color,
+          skin_tone: editingAvatar.skin_tone,
+          eye_color: editingAvatar.eye_color,
+          clothing: editingAvatar.clothing,
+          clothing_color: editingAvatar.clothing_color,
+          accessory: editingAvatar.accessory,
+        })
+        .eq("id", editingAvatar.id)
+        .select()
+        .single()
+
+      if (error) throw error
+
+      setAvatars((prev) => prev.map((avatar) => (avatar.id === data.id ? data : avatar)))
+      setEditingAvatar(null)
+
+      toast({
+        title: "Avatar oppdatert!",
+        description: `${data.name} er oppdatert`,
+      })
+    } catch (error) {
+      console.error("Error updating avatar:", error)
+      toast({
+        title: "Feil",
+        description: "Kunne ikke oppdatere avatar",
+        variant: "destructive",
+      })
+    } finally {
+      setUpdating(false)
+    }
+  }
+
+  const startEditing = (avatar: Avatar) => {
+    setEditingAvatar({ ...avatar })
+  }
+
+  const cancelEditing = () => {
+    setEditingAvatar(null)
+  }
+
+  const isEditing = editingAvatar !== null
+  const currentAvatar = editingAvatar || newAvatar
+
   const deleteAvatar = async (id: number, name: string) => {
     try {
       const { error } = await supabase.from("avatars").delete().eq("id", id)
@@ -220,10 +297,10 @@ export default function AvatarsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg sm:text-xl">
               <Plus className="w-5 h-5 text-purple-600" />
-              Lag Ny Avatar
+              {isEditing ? "Rediger Avatar" : "Lag Ny Avatar"}
             </CardTitle>
             <CardDescription className="text-sm sm:text-base">
-              Design en tilpasset avatar for et familiemedlem
+              {isEditing ? "Oppdater avataren til familiemedlemmet" : "Design en tilpasset avatar for et familiemedlem"}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -232,7 +309,7 @@ export default function AvatarsPage() {
               <div className="text-center order-1 lg:order-1">
                 <h3 className="text-base sm:text-lg font-semibold mb-4">Forhåndsvisning</h3>
                 <div className="bg-gray-50 rounded-lg p-6 sm:p-8 mb-4">
-                  <AvatarPreview avatar={newAvatar} size="large" />
+                  <AvatarPreview avatar={currentAvatar} size="large" />
                 </div>
                 <p className="text-xs sm:text-sm text-gray-600">Slik vil avataren din se ut på kartet</p>
               </div>
@@ -245,8 +322,12 @@ export default function AvatarsPage() {
                   </Label>
                   <Input
                     id="name"
-                    value={newAvatar.name}
-                    onChange={(e) => setNewAvatar((prev) => ({ ...prev, name: e.target.value }))}
+                    value={currentAvatar.name}
+                    onChange={(e) =>
+                      isEditing
+                        ? setEditingAvatar((prev) => (prev ? { ...prev, name: e.target.value } : null))
+                        : setNewAvatar((prev) => ({ ...prev, name: e.target.value }))
+                    }
                     placeholder="Skriv inn familiemedlemmets navn"
                     className="text-sm sm:text-base"
                   />
@@ -256,8 +337,12 @@ export default function AvatarsPage() {
                   <div>
                     <Label className="text-sm sm:text-base">Hårstil</Label>
                     <Select
-                      value={newAvatar.hair_style}
-                      onValueChange={(value) => setNewAvatar((prev) => ({ ...prev, hair_style: value }))}
+                      value={currentAvatar.hair_style}
+                      onValueChange={(value) =>
+                        isEditing
+                          ? setEditingAvatar((prev) => (prev ? { ...prev, hair_style: value } : null))
+                          : setNewAvatar((prev) => ({ ...prev, hair_style: value }))
+                      }
                     >
                       <SelectTrigger className="text-sm sm:text-base">
                         <SelectValue />
@@ -275,8 +360,12 @@ export default function AvatarsPage() {
                   <div>
                     <Label className="text-sm sm:text-base">Hårfarge</Label>
                     <Select
-                      value={newAvatar.hair_color}
-                      onValueChange={(value) => setNewAvatar((prev) => ({ ...prev, hair_color: value }))}
+                      value={currentAvatar.hair_color}
+                      onValueChange={(value) =>
+                        isEditing
+                          ? setEditingAvatar((prev) => (prev ? { ...prev, hair_color: value } : null))
+                          : setNewAvatar((prev) => ({ ...prev, hair_color: value }))
+                      }
                     >
                       <SelectTrigger className="text-sm sm:text-base">
                         <SelectValue />
@@ -301,8 +390,12 @@ export default function AvatarsPage() {
                   <div>
                     <Label className="text-sm sm:text-base">Hudtone</Label>
                     <Select
-                      value={newAvatar.skin_tone}
-                      onValueChange={(value) => setNewAvatar((prev) => ({ ...prev, skin_tone: value }))}
+                      value={currentAvatar.skin_tone}
+                      onValueChange={(value) =>
+                        isEditing
+                          ? setEditingAvatar((prev) => (prev ? { ...prev, skin_tone: value } : null))
+                          : setNewAvatar((prev) => ({ ...prev, skin_tone: value }))
+                      }
                     >
                       <SelectTrigger className="text-sm sm:text-base">
                         <SelectValue />
@@ -320,8 +413,12 @@ export default function AvatarsPage() {
                   <div>
                     <Label className="text-sm sm:text-base">Øyenfarge</Label>
                     <Select
-                      value={newAvatar.eye_color}
-                      onValueChange={(value) => setNewAvatar((prev) => ({ ...prev, eye_color: value }))}
+                      value={currentAvatar.eye_color}
+                      onValueChange={(value) =>
+                        isEditing
+                          ? setEditingAvatar((prev) => (prev ? { ...prev, eye_color: value } : null))
+                          : setNewAvatar((prev) => ({ ...prev, eye_color: value }))
+                      }
                     >
                       <SelectTrigger className="text-sm sm:text-base">
                         <SelectValue />
@@ -341,8 +438,12 @@ export default function AvatarsPage() {
                   <div>
                     <Label className="text-sm sm:text-base">Klær</Label>
                     <Select
-                      value={newAvatar.clothing}
-                      onValueChange={(value) => setNewAvatar((prev) => ({ ...prev, clothing: value }))}
+                      value={currentAvatar.clothing}
+                      onValueChange={(value) =>
+                        isEditing
+                          ? setEditingAvatar((prev) => (prev ? { ...prev, clothing: value } : null))
+                          : setNewAvatar((prev) => ({ ...prev, clothing: value }))
+                      }
                     >
                       <SelectTrigger className="text-sm sm:text-base">
                         <SelectValue />
@@ -360,8 +461,12 @@ export default function AvatarsPage() {
                   <div>
                     <Label className="text-sm sm:text-base">Klesfarge</Label>
                     <Select
-                      value={newAvatar.clothing_color}
-                      onValueChange={(value) => setNewAvatar((prev) => ({ ...prev, clothing_color: value }))}
+                      value={currentAvatar.clothing_color}
+                      onValueChange={(value) =>
+                        isEditing
+                          ? setEditingAvatar((prev) => (prev ? { ...prev, clothing_color: value } : null))
+                          : setNewAvatar((prev) => ({ ...prev, clothing_color: value }))
+                      }
                     >
                       <SelectTrigger className="text-sm sm:text-base">
                         <SelectValue />
@@ -383,8 +488,12 @@ export default function AvatarsPage() {
                 <div>
                   <Label className="text-sm sm:text-base">Tilbehør</Label>
                   <Select
-                    value={newAvatar.accessory}
-                    onValueChange={(value) => setNewAvatar((prev) => ({ ...prev, accessory: value }))}
+                    value={currentAvatar.accessory}
+                    onValueChange={(value) =>
+                      isEditing
+                        ? setEditingAvatar((prev) => (prev ? { ...prev, accessory: value } : null))
+                        : setNewAvatar((prev) => ({ ...prev, accessory: value }))
+                    }
                   >
                     <SelectTrigger className="text-sm sm:text-base">
                       <SelectValue />
@@ -399,14 +508,31 @@ export default function AvatarsPage() {
                   </Select>
                 </div>
 
-                <Button
-                  onClick={createAvatar}
-                  disabled={creating || !newAvatar.name.trim()}
-                  className="w-full bg-purple-600 hover:bg-purple-700"
-                >
-                  <Plus className="w-4 h-4 mr-2" />
-                  {creating ? "Oppretter..." : "Opprett Avatar"}
-                </Button>
+                <div className="flex gap-2">
+                  {isEditing ? (
+                    <>
+                      <Button
+                        onClick={updateAvatar}
+                        disabled={updating || !currentAvatar.name.trim()}
+                        className="flex-1 bg-green-600 hover:bg-green-700"
+                      >
+                        {updating ? "Oppdaterer..." : "Oppdater Avatar"}
+                      </Button>
+                      <Button onClick={cancelEditing} variant="outline" disabled={updating} className="flex-1">
+                        Avbryt
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      onClick={createAvatar}
+                      disabled={creating || !currentAvatar.name.trim()}
+                      className="w-full bg-purple-600 hover:bg-purple-700"
+                    >
+                      <Plus className="w-4 h-4 mr-2" />
+                      {creating ? "Oppretter..." : "Opprett Avatar"}
+                    </Button>
+                  )}
+                </div>
               </div>
             </div>
           </CardContent>
@@ -445,15 +571,25 @@ export default function AvatarsPage() {
                         <p>Tilbehør: {avatarOptions.accessory.find((a) => a.value === avatar.accessory)?.label}</p>
                       )}
                     </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => deleteAvatar(avatar.id, avatar.name)}
-                      className="w-full mt-3 text-red-600 hover:text-red-700 hover:bg-red-50 text-xs sm:text-sm"
-                    >
-                      <Trash2 className="w-3 h-3 sm:w-4 sm:h-4 mr-2" />
-                      Slett
-                    </Button>
+                    <div className="flex gap-2 mt-3">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => startEditing(avatar)}
+                        className="flex-1 text-blue-600 hover:text-blue-700 hover:bg-blue-50 text-xs sm:text-sm"
+                      >
+                        Rediger
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => deleteAvatar(avatar.id, avatar.name)}
+                        className="flex-1 text-red-600 hover:text-red-700 hover:bg-red-50 text-xs sm:text-sm"
+                      >
+                        <Trash2 className="w-3 h-3 sm:w-4 sm:h-4 mr-1" />
+                        Slett
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -462,5 +598,13 @@ export default function AvatarsPage() {
         </Card>
       </div>
     </div>
+  )
+}
+
+export default function AvatarsPage() {
+  return (
+    <ProtectedRoute>
+      <AvatarsPageContent />
+    </ProtectedRoute>
   )
 }

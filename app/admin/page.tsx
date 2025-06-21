@@ -1,7 +1,6 @@
 "use client"
 
 import type React from "react"
-
 import { useState, useEffect } from "react"
 import { supabase } from "@/lib/supabase"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -14,8 +13,9 @@ import Link from "next/link"
 import { useToast } from "@/hooks/use-toast"
 import type { Avatar } from "@/app/avatars/page"
 import AvatarPreview from "@/components/avatar-preview"
+import ProtectedRoute from "@/components/protected-route"
 
-export default function AdminPage() {
+function AdminPageContent() {
   const [loading, setLoading] = useState(false)
   const [gpsLoading, setGpsLoading] = useState(false)
   const [formData, setFormData] = useState({
@@ -335,5 +335,13 @@ export default function AdminPage() {
         </Card>
       </div>
     </div>
+  )
+}
+
+export default function AdminPage() {
+  return (
+    <ProtectedRoute>
+      <AdminPageContent />
+    </ProtectedRoute>
   )
 }

@@ -28,6 +28,7 @@ import {
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import AvatarPreview from "@/components/avatar-preview"
+import ProtectedRoute from "@/components/protected-route"
 
 type Expense = {
   id: number
@@ -88,7 +89,7 @@ const currencies = [
   { value: "MAD", label: "MAD (Marokkanske dirham)", symbol: "د.م." },
 ]
 
-export default function ExpensesPage() {
+function ExpensesPageContent() {
   const [expenses, setExpenses] = useState<Expense[]>([])
   const [avatars, setAvatars] = useState<Avatar[]>([])
   const [loading, setLoading] = useState(true)
@@ -594,5 +595,13 @@ export default function ExpensesPage() {
         </Tabs>
       </div>
     </div>
+  )
+}
+
+export default function ExpensesPage() {
+  return (
+    <ProtectedRoute>
+      <ExpensesPageContent />
+    </ProtectedRoute>
   )
 }

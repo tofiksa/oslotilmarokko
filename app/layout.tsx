@@ -2,16 +2,25 @@ import type React from "react"
 import type { Metadata } from "next"
 import { Inter } from "next/font/google"
 import "./globals.css"
+import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/toaster"
 import Header from "@/components/header"
+import { AuthProvider } from "@/lib/auth"
 
 const inter = Inter({ subsets: ["latin"] })
 
 export const metadata: Metadata = {
-  title: "Oslo til Marokko - Familiebiltur Sporing",
-  description: "Følg vår families episke biltur fra Oslo til Marokko med sanntids posisjonsoppdateringer",
-  viewport: "width=device-width, initial-scale=1",
-  generator: "v0.dev",
+  title: "Oslo til Marokko - Familiens Reisesporing",
+  description:
+    "Følg vår families episke biltur fra Oslo til Marokko med sanntids posisjonssporing, reisekostnader og familie-avatarer.",
+  keywords: ["reise", "familie", "Oslo", "Marokko", "biltur", "sporing", "kart"],
+  authors: [{ name: "Familie Reise" }],
+  openGraph: {
+    title: "Oslo til Marokko Eventyr",
+    description: "Følg vår families episke biltur gjennom Europa og Afrika",
+    type: "website",
+  },
+    generator: 'v0.dev'
 }
 
 export default function RootLayout({
@@ -20,11 +29,17 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="no">
+    <html lang="no" suppressHydrationWarning>
       <body className={inter.className}>
-        <Header />
-        <main className="min-h-screen">{children}</main>
-        <Toaster />
+        <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} disableTransitionOnChange>
+          <AuthProvider>
+            <div className="min-h-screen bg-background">
+              <Header />
+              <main>{children}</main>
+            </div>
+            <Toaster />
+          </AuthProvider>
+        </ThemeProvider>
       </body>
     </html>
   )
