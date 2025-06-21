@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   title: "Oslo til Marokko - Familiebiltur Sporing",
   description: "Følg vår families episke biltur fra Oslo til Marokko med sanntids posisjonsoppdateringer",
   viewport: "width=device-width, initial-scale=1",
-    generator: 'v0.dev'
+  generator: "v0.dev",
 }
 
 export default function RootLayout({
