@@ -13,6 +13,8 @@ export type Location = {
   city?: string
   country?: string
   notes?: string
+  image_url?: string
+  image_name?: string
   created_at: string
   avatar_id?: number
   avatar?: {
