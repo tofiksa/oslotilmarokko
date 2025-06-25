@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useId } from "react";
 import { Button } from "@/components/ui/button";
 import { Maximize, Minimize, X } from "lucide-react";
 import type { Location } from "@/lib/supabase";
@@ -60,7 +60,36 @@ async function reverseGeocode(
 	}
 }
 
+// Global promise to ensure Leaflet assets are loaded only once
+let leafletAssetsPromise: Promise<void> | null = null;
+function loadLeafletAssets() {
+	if (!leafletAssetsPromise) {
+		leafletAssetsPromise = new Promise((resolve, reject) => {
+			// Load CSS
+			if (!document.getElementById("leaflet-css")) {
+				const link = document.createElement("link");
+				link.id = "leaflet-css";
+				link.rel = "stylesheet";
+				link.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+				document.head.appendChild(link);
+			}
+			// Load JS
+			if (!window.L) {
+				const script = document.createElement("script");
+				script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+				script.onload = () => resolve();
+				script.onerror = reject;
+				document.head.appendChild(script);
+			} else {
+				resolve();
+			}
+		});
+	}
+	return leafletAssetsPromise;
+}
+
 export default function TravelMap({ locations }: TravelMapProps) {
+	const mapId = useId();
 	const mapRef = useRef<HTMLDivElement>(null);
 	const mapContainerRef = useRef<HTMLDivElement>(null);
 	const mapInstanceRef = useRef<any>(null);
@@ -172,198 +201,172 @@ export default function TravelMap({ locations }: TravelMapProps) {
 
 	useEffect(() => {
 		if (!mapRef.current || resolvedLocations.length === 0) return;
+		let destroyed = false;
+		let map: any = null;
 
-		// Load Leaflet dynamically
-		const loadLeaflet = async () => {
-			if (!window.L) {
-				// Load Leaflet CSS
-				const link = document.createElement("link");
-				link.rel = "stylesheet";
-				link.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
-				document.head.appendChild(link);
-
-				// Load Leaflet JS
-				const script = document.createElement("script");
-				script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
-				script.onload = initializeMap;
-				document.head.appendChild(script);
-			} else {
-				initializeMap();
-			}
-		};
-
-		const initializeMap = () => {
-			if (mapInstanceRef.current) {
-				mapInstanceRef.current.remove();
-			}
-
+		async function setupMap() {
+			await loadLeafletAssets();
+			if (destroyed) return;
 			const L = window.L;
-
-			// Initialize map with mobile-friendly options
-			const map = L.map(mapRef.current, {
-				tap: true,
-				touchZoom: true,
-				scrollWheelZoom: false, // Disable scroll zoom on mobile
-				doubleClickZoom: true,
-			}).setView(
-				[resolvedLocations[0].latitude, resolvedLocations[0].longitude],
-				6,
-			);
-
-			mapInstanceRef.current = map;
-
-			// Enable scroll zoom only when map is focused
-			map.on("focus", () => map.scrollWheelZoom.enable());
-			map.on("blur", () => map.scrollWheelZoom.disable());
-
-			// Add tile layer
-			L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-				attribution: "© OpenStreetMap bidragsytere",
-				maxZoom: 18,
-			}).addTo(map);
-
-			// Create route line
-			const routeCoordinates = resolvedLocations
-				.map((loc) => [loc.latitude, loc.longitude])
-				.reverse();
-
-			if (routeCoordinates.length > 1) {
-				L.polyline(routeCoordinates, {
-					color: "#3b82f6",
-					weight: 3,
-					opacity: 0.8,
-				}).addTo(map);
-			}
-
-			// Add markers with custom avatars
-			resolvedLocations.forEach((location, index) => {
-				const isCurrentLocation = index === 0;
-				const hasImage = !!location.image_url;
-
-				let markerHtml = `<div style="background-color: ${isCurrentLocation ? "#ef4444" : "#3b82f6"}; width: 12px; height: 12px; border-radius: 50%; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.3);"></div>`;
-
-				// If location has an avatar, create custom avatar marker
-				if (location.avatar) {
-					const skinToneColors = {
-						light: "#FDBCB4",
-						medium: "#E08E79",
-						dark: "#8D5524",
-						tan: "#D2B48C",
-					};
-
-					const colorMap: Record<string, string> = {
-						black: "#2D2D2D",
-						brown: "#8B4513",
-						blonde: "#F4D03F",
-						red: "#CD853F",
-						gray: "#A9A9A9",
-						blue: "#4A90E2",
-						pink: "#FF69B4",
-						green: "#32CD32",
-						white: "#FFFFFF",
-						yellow: "#FFD700",
-						purple: "#9B59B6",
-					};
-
-					const getColor = (color: string) => colorMap[color] || "#8B4513";
-					const skinColor =
-						skinToneColors[
-							location.avatar.skin_tone as keyof typeof skinToneColors
-						] || "#FDBCB4";
-					const hairColor = getColor(location.avatar.hair_color);
-
-					// Make avatar markers larger on mobile
-					const isMobile = window.innerWidth < 768;
-					const markerSize = isMobile ? 50 : 40;
-					const svgSize = isMobile ? 38 : 30;
-
-					// Add camera icon if location has image
-					const cameraIcon = hasImage
-						? `<div style="position: absolute; top: -5px; right: -5px; background: #10b981; border-radius: 50%; width: 16px; height: 16px; display: flex; align-items: center; justify-content: center;"><span style="color: white; font-size: 10px;">📷</span></div>`
-						: "";
-
-					markerHtml = `
-            <div style="position: relative; width: ${markerSize}px; height: ${markerSize}px; border-radius: 50%; border: 3px solid ${isCurrentLocation ? "#ef4444" : "#3b82f6"}; background: white; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,0.3);">
-              <svg viewBox="0 0 100 100" style="width: ${svgSize}px; height: ${svgSize}px;">
-                <circle cx="50" cy="45" r="25" fill="${skinColor}" stroke="#000" strokeWidth="1"/>
-                ${location.avatar.hair_style !== "bald" ? `<path d="M 25 35 Q 50 15 75 35 Q 75 25 50 20 Q 25 25 25 35" fill="${hairColor}" stroke="#000" strokeWidth="1"/>` : ""}
-                <circle cx="42" cy="42" r="2" fill="#000"/>
-                <circle cx="58" cy="42" r="2" fill="#000"/>
-                <path d="M 45 52 Q 50 55 55 52" stroke="#000" strokeWidth="1" fill="none"/>
-              </svg>
-              ${cameraIcon}
-            </div>
-          `;
-				}
-
-				const marker = L.marker([location.latitude, location.longitude], {
-					icon: L.divIcon({
-						html: markerHtml,
-						className: "custom-avatar-marker",
-						iconSize: location.avatar
-							? [
-									window.innerWidth < 768 ? 50 : 40,
-									window.innerWidth < 768 ? 50 : 40,
-								]
-							: [12, 12],
-						iconAnchor: location.avatar
-							? [
-									window.innerWidth < 768 ? 25 : 20,
-									window.innerWidth < 768 ? 25 : 20,
-								]
-							: [6, 6],
-					}),
-				}).addTo(map);
-
-				// Enhanced popup content with image support
-				const imageSection = location.image_url
-					? `
-          <div style="margin: 8px 0;">
-            <img src="${location.image_url}" alt="Reisebilde fra ${location.city}" 
-                 style="width: 100%; max-width: 280px; height: 150px; object-fit: cover; border-radius: 8px; cursor: pointer;"
-                 onclick="window.open('${location.image_url}', '_blank')" />
-            ${location.image_name ? `<p style="font-size: 11px; color: #666; margin: 4px 0 0 0; text-align: center;">${location.image_name}</p>` : ""}
-          </div>
-        `
-					: "";
-
-				const popupContent = `
-          <div style="min-width: 200px; max-width: 300px;">
-            ${location.avatar ? `<div style="text-align: center; margin-bottom: 8px; font-size: 14px;"><strong>${location.avatar.name}</strong> var her</div>` : ""}
-            <h3 style="margin: 0 0 8px 0; font-weight: bold; font-size: 16px;">${location.resolvedCity || location.city || "Ukjent sted"}, ${location.resolvedCountry || location.country || ""}</h3>
-            <p style="margin: 0 0 4px 0; font-size: 12px; color: #666;">
-              ${new Date(location.timestamp).toLocaleString("no-NO")}
-            </p>
-            ${imageSection}
-            ${location.notes ? `<p style="margin: 4px 0 0 0; font-style: italic; font-size: 13px; line-height: 1.4;">\"${location.notes}\"</p>` : ""}
-          </div>
-        `;
-				marker.bindPopup(popupContent, {
-					maxWidth: 320,
-					className: "mobile-friendly-popup",
-				});
-			});
-
-			// Fit map to show all locations with mobile-friendly padding
-			if (resolvedLocations.length > 1) {
-				const group = new L.featureGroup(
-					resolvedLocations.map((loc) =>
-						L.marker([loc.latitude, loc.longitude]),
-					),
-				);
-				const isMobile = window.innerWidth < 768;
-				map.fitBounds(group.getBounds().pad(isMobile ? 0.2 : 0.1));
-			}
-		};
-
-		loadLeaflet();
-
-		return () => {
+			// Clean up any previous map instance
 			if (mapInstanceRef.current) {
 				mapInstanceRef.current.remove();
+				mapInstanceRef.current = null;
+			}
+			// Remove any previous map container
+			if (mapRef.current) {
+				const container = mapRef.current as any;
+				if (container._leaflet_id) {
+					delete container._leaflet_id;
+				}
+				container.innerHTML = "";
+			}
+			try {
+				map = L.map(mapRef.current, {
+					tap: true,
+					touchZoom: true,
+					scrollWheelZoom: false,
+					doubleClickZoom: true,
+				}).setView(
+					[resolvedLocations[0].latitude, resolvedLocations[0].longitude],
+					6,
+				);
+				mapInstanceRef.current = map;
+				map.on("focus", () => map.scrollWheelZoom.enable());
+				map.on("blur", () => map.scrollWheelZoom.disable());
+				L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+					attribution: "© OpenStreetMap bidragsytere",
+					maxZoom: 18,
+				}).addTo(map);
+				const routeCoordinates = resolvedLocations
+					.map((loc) => [loc.latitude, loc.longitude])
+					.reverse();
+				if (routeCoordinates.length > 1) {
+					L.polyline(routeCoordinates, {
+						color: "#3b82f6",
+						weight: 3,
+						opacity: 0.8,
+					}).addTo(map);
+				}
+				resolvedLocations.forEach((location, index) => {
+					const isCurrentLocation = index === 0;
+					const hasImage = !!location.image_url;
+					let markerHtml = `<div style="background-color: ${isCurrentLocation ? "#ef4444" : "#3b82f6"}; width: 12px; height: 12px; border-radius: 50%; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.3);"></div>`;
+					if (location.avatar) {
+						const skinToneColors = {
+							light: "#FDBCB4",
+							medium: "#E08E79",
+							dark: "#8D5524",
+							tan: "#D2B48C",
+						};
+						const colorMap: Record<string, string> = {
+							black: "#2D2D2D",
+							brown: "#8B4513",
+							blonde: "#F4D03F",
+							red: "#CD853F",
+							gray: "#A9A9A9",
+							blue: "#4A90E2",
+							pink: "#FF69B4",
+							green: "#32CD32",
+							white: "#FFFFFF",
+							yellow: "#FFD700",
+							purple: "#9B59B6",
+						};
+						const getColor = (color: string) => colorMap[color] || "#8B4513";
+						const skinColor =
+							skinToneColors[
+								location.avatar.skin_tone as keyof typeof skinToneColors
+							] || "#FDBCB4";
+						const hairColor = getColor(location.avatar.hair_color);
+						const isMobile = window.innerWidth < 768;
+						const markerSize = isMobile ? 50 : 40;
+						const svgSize = isMobile ? 38 : 30;
+						const cameraIcon = hasImage
+							? `<div style="position: absolute; top: -5px; right: -5px; background: #10b981; border-radius: 50%; width: 16px; height: 16px; display: flex; align-items: center; justify-content: center;"><span style="color: white; font-size: 10px;">📷</span></div>`
+							: "";
+						markerHtml = `
+							<div style="position: relative; width: ${markerSize}px; height: ${markerSize}px; border-radius: 50%; border: 3px solid ${isCurrentLocation ? "#ef4444" : "#3b82f6"}; background: white; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,0.3);">
+								<svg viewBox="0 0 100 100" style="width: ${svgSize}px; height: ${svgSize}px;">
+									<circle cx="50" cy="45" r="25" fill="${skinColor}" stroke="#000" strokeWidth="1"/>
+									${location.avatar.hair_style !== "bald" ? `<path d="M 25 35 Q 50 15 75 35 Q 75 25 50 20 Q 25 25 25 35" fill="${hairColor}" stroke="#000" strokeWidth="1"/>` : ""}
+									<circle cx="42" cy="42" r="2" fill="#000"/>
+									<circle cx="58" cy="42" r="2" fill="#000"/>
+									<path d="M 45 52 Q 50 55 55 52" stroke="#000" strokeWidth="1" fill="none"/>
+								</svg>
+								${cameraIcon}
+							</div>
+						`;
+					}
+					const marker = L.marker([location.latitude, location.longitude], {
+						icon: L.divIcon({
+							html: markerHtml,
+							className: "custom-avatar-marker",
+							iconSize: location.avatar
+								? [
+										window.innerWidth < 768 ? 50 : 40,
+										window.innerWidth < 768 ? 50 : 40,
+									]
+								: [12, 12],
+							iconAnchor: location.avatar
+								? [
+										window.innerWidth < 768 ? 25 : 20,
+										window.innerWidth < 768 ? 25 : 20,
+									]
+								: [6, 6],
+						}),
+					}).addTo(map);
+					const imageSection = location.image_url
+						? `
+						<div style="margin: 8px 0;">
+							<img src="${location.image_url}" alt="Reisebilde fra ${location.city}" 
+								 style="width: 100%; max-width: 280px; height: 150px; object-fit: cover; border-radius: 8px; cursor: pointer;"
+								 onclick="window.open('${location.image_url}', '_blank')" />
+							${location.image_name ? `<p style="font-size: 11px; color: #666; margin: 4px 0 0 0; text-align: center;">${location.image_name}</p>` : ""}
+						</div>
+					`
+						: "";
+					const popupContent = `
+						<div style="min-width: 200px; max-width: 300px;">
+							${location.avatar ? `<div style="text-align: center; margin-bottom: 8px; font-size: 14px;"><strong>${location.avatar.name}</strong> var her</div>` : ""}
+							<h3 style="margin: 0 0 8px 0; font-weight: bold; font-size: 16px;">${location.resolvedCity || location.city || "Ukjent sted"}, ${location.resolvedCountry || location.country || ""}</h3>
+							<p style="margin: 0 0 4px 0; font-size: 12px; color: #666;">
+								${new Date(location.timestamp).toLocaleString("no-NO")}
+							</p>
+							${imageSection}
+							${location.notes ? `<p style="margin: 4px 0 0 0; font-style: italic; font-size: 13px; line-height: 1.4;">\"${location.notes}\"</p>` : ""}
+						</div>
+					`;
+					marker.bindPopup(popupContent, {
+						maxWidth: 320,
+						className: "mobile-friendly-popup",
+					});
+				});
+				if (resolvedLocations.length > 1) {
+					const group = new L.featureGroup(
+						resolvedLocations.map((loc) =>
+							L.marker([loc.latitude, loc.longitude]),
+						),
+					);
+					const isMobile = window.innerWidth < 768;
+					map.fitBounds(group.getBounds().pad(isMobile ? 0.2 : 0.1));
+				}
+			} catch (err) {
+				console.error("Leaflet map initialization error:", err);
+			}
+		}
+		setupMap();
+		return () => {
+			destroyed = true;
+			if (mapInstanceRef.current) {
+				mapInstanceRef.current.remove();
+				mapInstanceRef.current = null;
+			}
+			// Remove the map container from the DOM (force remount)
+			if (mapRef.current && mapRef.current.parentNode) {
+				mapRef.current.parentNode.removeChild(mapRef.current);
 			}
 		};
-	}, [resolvedLocations]);
+	}, [resolvedLocations, mapId]);
 
 	return (
 		<div
@@ -444,6 +447,7 @@ export default function TravelMap({ locations }: TravelMapProps) {
 			{/* Map Container */}
 			<div
 				ref={mapRef}
+				id={`leaflet-map-${mapId}`}
 				className={`w-full rounded-lg touch-pan-y ${isFullscreen ? "h-screen pt-16" : "h-64 sm:h-96"}`}
 				style={{ touchAction: "pan-x pan-y" }}
 			/>
