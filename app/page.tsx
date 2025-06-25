@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { supabase, type Location } from "@/lib/supabase";
 import {
 	Card,
@@ -83,6 +83,58 @@ export default function HomePage() {
 		| null
 	>(null);
 
+	const fetchAvatars = useCallback(async () => {
+		try {
+			const { data } = await supabase
+				.from("avatars")
+				.select("*")
+				.order("created_at", { ascending: false });
+			setAvatars(data || []);
+		} catch (error) {
+			console.error("Error fetching avatars:", error);
+		}
+	}, []);
+
+	const fetchExpensesSummary = useCallback(async () => {
+		try {
+			const { data } = await supabase
+				.from("expenses")
+				.select("amount, currency");
+			if (data) {
+				const total = data.reduce((sum, expense) => {
+					// Simple conversion to NOK (in real app, use proper exchange rates)
+					const amount =
+						expense.currency === "NOK" ? expense.amount : expense.amount * 1.1;
+					return sum + amount;
+				}, 0);
+				setTotalExpenses(total);
+			}
+		} catch (error) {
+			console.error("Error fetching expenses:", error);
+		}
+	}, []);
+
+	const fetchLocations = useCallback(async () => {
+		try {
+			const { data, error } = await supabase
+				.from("locations")
+				.select(`
+          *,
+          avatar:avatars(*)
+        `)
+				.order("timestamp", { ascending: false });
+
+			if (error) throw error;
+
+			setLocations(data || []);
+			setCurrentLocation(data?.[0] || null);
+		} catch (error) {
+			console.error("Error fetching locations:", error);
+		} finally {
+			setLoading(false);
+		}
+	}, []);
+
 	useEffect(() => {
 		fetchLocations();
 		fetchAvatars();
@@ -117,7 +169,7 @@ export default function HomePage() {
 		return () => {
 			subscription.unsubscribe();
 		};
-	}, []);
+	}, [fetchLocations, fetchAvatars, fetchExpensesSummary]);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -185,58 +237,6 @@ export default function HomePage() {
 		};
 	}, [currentLocation]);
 
-	const fetchAvatars = async () => {
-		try {
-			const { data } = await supabase
-				.from("avatars")
-				.select("*")
-				.order("created_at", { ascending: false });
-			setAvatars(data || []);
-		} catch (error) {
-			console.error("Error fetching avatars:", error);
-		}
-	};
-
-	const fetchExpensesSummary = async () => {
-		try {
-			const { data } = await supabase
-				.from("expenses")
-				.select("amount, currency");
-			if (data) {
-				const total = data.reduce((sum, expense) => {
-					// Simple conversion to NOK (in real app, use proper exchange rates)
-					const amount =
-						expense.currency === "NOK" ? expense.amount : expense.amount * 1.1;
-					return sum + amount;
-				}, 0);
-				setTotalExpenses(total);
-			}
-		} catch (error) {
-			console.error("Error fetching expenses:", error);
-		}
-	};
-
-	const fetchLocations = async () => {
-		try {
-			const { data, error } = await supabase
-				.from("locations")
-				.select(`
-          *,
-          avatar:avatars(*)
-        `)
-				.order("timestamp", { ascending: false });
-
-			if (error) throw error;
-
-			setLocations(data || []);
-			setCurrentLocation(data?.[0] || null);
-		} catch (error) {
-			console.error("Error fetching locations:", error);
-		} finally {
-			setLoading(false);
-		}
-	};
-
 	if (loading) {
 		return (
 			<div className="bg-gradient-to-br from-blue-50 to-green-50 p-4 sm:p-6">
@@ -290,66 +290,11 @@ export default function HomePage() {
 					</div>
 				</div>
 
-				{/* Quick Stats */}
-				<div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-					<Card className="bg-white shadow-lg">
-						<CardContent className="p-4 text-center">
-							<MapPin className="w-8 h-8 mx-auto mb-2 text-blue-600" />
-							<p className="text-2xl font-bold">{locations.length}</p>
-							<p className="text-sm text-gray-600">Steder besøkt</p>
-						</CardContent>
-					</Card>
-					<Card className="bg-white shadow-lg">
-						<CardContent className="p-4 text-center">
-							<CreditCard className="w-8 h-8 mx-auto mb-2 text-green-600" />
-							<p className="text-2xl font-bold">
-								{totalExpenses.toLocaleString("no-NO")}
-							</p>
-							<p className="text-sm text-gray-600">Kroner brukt (ca.)</p>
-						</CardContent>
-					</Card>
-					<Card className="bg-white shadow-lg">
-						<CardContent className="p-4 text-center">
-							<Users className="w-8 h-8 mx-auto mb-2 text-purple-600" />
-							<p className="text-2xl font-bold">5</p>
-							<p className="text-sm text-gray-600">Familiemedlemmer</p>
-						</CardContent>
-					</Card>
-				</div>
-
-				{/* Family Overview */}
-				{avatars.length > 0 && (
-					<Card className="mb-6 bg-gradient-to-r from-purple-50 to-pink-50 border-purple-200">
-						<CardHeader className="pb-3">
-							<CardTitle className="text-center text-lg sm:text-xl">
-								👨‍👩‍👧‍👦 Familien på tur
-							</CardTitle>
-						</CardHeader>
-						<CardContent>
-							<div className="flex justify-center gap-4 sm:gap-6">
-								{avatars.map((avatar) => (
-									<div key={avatar.id} className="text-center">
-										<AvatarPreview avatar={avatar} size="small" />
-										<p className="text-xs sm:text-sm font-medium mt-1">
-											{avatar.name}
-										</p>
-										<p className="text-xs text-gray-600">
-											{avatar.name === "Pappa" || avatar.name === "Mamma"
-												? "👨‍👩"
-												: "👶"}
-										</p>
-									</div>
-								))}
-							</div>
-						</CardContent>
-					</Card>
-				)}
-
-				{/* Current Location Card */}
+				{/* Current Location Card (Nåværende Posisjon) */}
 				{resolvedCurrentLocation && (
 					<Card className="mb-6 bg-white shadow-lg">
-						<CardHeader className="pb-3">
-							<CardTitle className="flex flex-col sm:flex-row sm:items-center gap-2">
+						<CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center justify-between">
+							<div className="flex flex-col sm:flex-row sm:items-center gap-2">
 								<div className="flex items-center gap-2">
 									<MapPin className="w-5 h-5 text-red-500" />
 									<span>Nåværende Posisjon</span>
@@ -363,7 +308,17 @@ export default function HomePage() {
 										rapporterer
 									</span>
 								)}
-							</CardTitle>
+							</div>
+							{/* Timeline Link */}
+							<Link href="/timeline" className="mt-2 sm:mt-0">
+								<Button
+									size="sm"
+									variant="outline"
+									className="text-xs px-3 py-1"
+								>
+									Se reisetidslinje
+								</Button>
+							</Link>
 						</CardHeader>
 						<CardContent>
 							<div className="flex flex-col sm:grid sm:grid-cols-2 gap-4">
@@ -408,21 +363,8 @@ export default function HomePage() {
 					</Card>
 				)}
 
-				{/* Interactive Map */}
+				{/* Location History (Reisetidslinje) */}
 				<Card className="mb-6 bg-white shadow-lg">
-					<CardHeader>
-						<CardTitle className="text-lg sm:text-xl">Reiserute</CardTitle>
-						<CardDescription className="text-sm sm:text-base">
-							Interaktivt kart som viser hele reisen
-						</CardDescription>
-					</CardHeader>
-					<CardContent className="p-3 sm:p-6">
-						<TravelMap locations={locations} />
-					</CardContent>
-				</Card>
-
-				{/* Location History */}
-				<Card className="bg-white shadow-lg">
 					<CardHeader>
 						<CardTitle className="text-lg sm:text-xl">Reisetidslinje</CardTitle>
 						<CardDescription className="text-sm sm:text-base">
@@ -480,6 +422,74 @@ export default function HomePage() {
 								))
 							)}
 						</div>
+					</CardContent>
+				</Card>
+
+				{/* Quick Stats */}
+				<div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+					<Card className="bg-white shadow-lg">
+						<CardContent className="p-4 text-center">
+							<MapPin className="w-8 h-8 mx-auto mb-2 text-blue-600" />
+							<p className="text-2xl font-bold">{locations.length}</p>
+							<p className="text-sm text-gray-600">Steder besøkt</p>
+						</CardContent>
+					</Card>
+					<Card className="bg-white shadow-lg">
+						<CardContent className="p-4 text-center">
+							<CreditCard className="w-8 h-8 mx-auto mb-2 text-green-600" />
+							<p className="text-2xl font-bold">
+								{totalExpenses.toLocaleString("no-NO")}
+							</p>
+							<p className="text-sm text-gray-600">Kroner brukt (ca.)</p>
+						</CardContent>
+					</Card>
+					<Card className="bg-white shadow-lg">
+						<CardContent className="p-4 text-center">
+							<Users className="w-8 h-8 mx-auto mb-2 text-purple-600" />
+							<p className="text-2xl font-bold">5</p>
+							<p className="text-sm text-gray-600">Familiemedlemmer</p>
+						</CardContent>
+					</Card>
+				</div>
+
+				{/* Family Overview */}
+				{avatars.length > 0 && (
+					<Card className="mb-6 bg-gradient-to-r from-purple-50 to-pink-50 border-purple-200">
+						<CardHeader className="pb-3">
+							<CardTitle className="text-center text-lg sm:text-xl">
+								👨‍👩‍👧‍👦 Familien på tur
+							</CardTitle>
+						</CardHeader>
+						<CardContent>
+							<div className="flex justify-center gap-4 sm:gap-6">
+								{avatars.map((avatar) => (
+									<div key={avatar.id} className="text-center">
+										<AvatarPreview avatar={avatar} size="small" />
+										<p className="text-xs sm:text-sm font-medium mt-1">
+											{avatar.name}
+										</p>
+										<p className="text-xs text-gray-600">
+											{avatar.name === "Pappa" || avatar.name === "Mamma"
+												? "👨‍👩"
+												: "👶"}
+										</p>
+									</div>
+								))}
+							</div>
+						</CardContent>
+					</Card>
+				)}
+
+				{/* Interactive Map */}
+				<Card className="mb-6 bg-white shadow-lg">
+					<CardHeader>
+						<CardTitle className="text-lg sm:text-xl">Reiserute</CardTitle>
+						<CardDescription className="text-sm sm:text-base">
+							Interaktivt kart som viser hele reisen
+						</CardDescription>
+					</CardHeader>
+					<CardContent className="p-3 sm:p-6">
+						<TravelMap locations={locations} />
 					</CardContent>
 				</Card>
 			</div>
