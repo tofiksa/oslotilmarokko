@@ -171,9 +171,11 @@ export default function HomePage() {
 		try {
 			const { data } = await supabase
 				.from("expenses")
-				.select("amount, currency");
+				.select("amount, currency, category");
 			if (data) {
+				const allowedCategories = ["drivstoff", "bomavgift", "ferge", "hotell"];
 				const total = data.reduce((sum, expense) => {
+					if (!allowedCategories.includes(expense.category)) return sum;
 					// Simple conversion to NOK (in real app, use proper exchange rates)
 					const amount =
 						expense.currency === "NOK" ? expense.amount : expense.amount * 1.1;
