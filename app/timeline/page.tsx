@@ -50,111 +50,6 @@ function getCountryFlag(country: string | undefined) {
 	);
 }
 
-// Helper for mock data
-const MOCK_COUNTRIES = [
-	{ country: "Norge", city: "Oslo", flag: "🇳🇴" },
-	{ country: "Sweden", city: "Stockholm", flag: "🇸🇪" },
-	{ country: "Denmark", city: "Copenhagen", flag: "🇩🇰" },
-	{ country: "Germany", city: "Berlin", flag: "🇩🇪" },
-	{ country: "France", city: "Paris", flag: "🇫🇷" },
-	{ country: "Spain", city: "Madrid", flag: "🇪🇸" },
-	{ country: "Morocco", city: "Marrakech", flag: "🇲🇦" },
-];
-const MOCK_AVATARS = [
-	{
-		name: "Pappa",
-		hair_style: "short",
-		hair_color: "brown",
-		skin_tone: "light",
-		eye_color: "brown",
-		clothing: "hoodie",
-		clothing_color: "blue",
-		accessory: "glasses",
-	},
-	{
-		name: "Mamma",
-		hair_style: "long",
-		hair_color: "blonde",
-		skin_tone: "light",
-		eye_color: "blue",
-		clothing: "dress",
-		clothing_color: "purple",
-		accessory: "bow",
-	},
-	{
-		name: "Esma",
-		hair_style: "pigtails",
-		hair_color: "brown",
-		skin_tone: "tan",
-		eye_color: "green",
-		clothing: "hoodie",
-		clothing_color: "yellow",
-		accessory: "cap",
-	},
-	{
-		name: "Josef",
-		hair_style: "buzz",
-		hair_color: "black",
-		skin_tone: "medium",
-		eye_color: "brown",
-		clothing: "hoodie",
-		clothing_color: "green",
-		accessory: "none",
-	},
-	{
-		name: "Nora",
-		hair_style: "curly",
-		hair_color: "red",
-		skin_tone: "light",
-		eye_color: "blue",
-		clothing: "dress",
-		clothing_color: "pink",
-		accessory: "none",
-	},
-];
-const MOCK_NOTES = [
-	"Fantastisk dag!",
-	"Vi besøkte et nytt land.",
-	"Spiste god mat på veien.",
-	"Barna koste seg i parken.",
-	"Kjørte gjennom vakre landskap.",
-	"Tok mange bilder!",
-	"Møtte hyggelige folk.",
-];
-const MOCK_IMAGES = [
-	"/placeholder-user.jpg",
-	"/placeholder.jpg",
-	"/placeholder-logo.png",
-	"",
-];
-function getRandomInt(min: number, max: number) {
-	return Math.floor(Math.random() * (max - min + 1)) + min;
-}
-function generateMockEntry(id: number): any {
-	const countryObj = MOCK_COUNTRIES[getRandomInt(0, MOCK_COUNTRIES.length - 1)];
-	const avatar = MOCK_AVATARS[getRandomInt(0, MOCK_AVATARS.length - 1)];
-	const note = MOCK_NOTES[getRandomInt(0, MOCK_NOTES.length - 1)];
-	const image_url = MOCK_IMAGES[getRandomInt(0, MOCK_IMAGES.length - 1)];
-	const timestamp = new Date(
-		Date.now() - getRandomInt(0, 1000 * 60 * 60 * 24 * 30),
-	).toISOString();
-	return {
-		id: 100000 + id,
-		latitude: 59 + Math.random(),
-		longitude: 10 + Math.random(),
-		timestamp,
-		city: countryObj.city,
-		country: countryObj.country,
-		notes: note,
-		image_url: image_url ? `/placeholder.jpg` : undefined,
-		image_name: image_url ? "Testbilde" : undefined,
-		created_at: timestamp,
-		avatar,
-		resolvedCity: countryObj.city,
-		resolvedCountry: countryObj.country,
-	};
-}
-
 export default function TimelinePage() {
 	const [locations, setLocations] = useState<Location[]>([]);
 	const [avatars, setAvatars] = useState<any[]>([]);
@@ -166,8 +61,6 @@ export default function TimelinePage() {
 		})[]
 	>([]);
 	const [loading, setLoading] = useState(true);
-	const [mockMode, setMockMode] = useState(false);
-	const [mockLocations, setMockLocations] = useState<any[]>([]);
 
 	const fetchAvatars = async () => {
 		try {
@@ -232,16 +125,13 @@ export default function TimelinePage() {
 		};
 	}, [locations]);
 
-	// Use mock data if mockMode is enabled
-	const displayLocations = mockMode ? mockLocations : resolvedLocations;
-	// Sort by timestamp descending (latest first)
-	const sortedLocations = [...displayLocations].sort(
+	// Only use real data
+	const sortedLocations = [...resolvedLocations].sort(
 		(a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
 	);
-	// Find the latest entry id
 	const latestEntryId = sortedLocations[0]?.id;
 
-	// Calculate journey progress for car position (restore this logic)
+	// Calculate journey progress for car position
 	const allCountries = Array.from(
 		new Set(sortedLocations.map((loc) => loc.resolvedCountry)),
 	);
@@ -261,7 +151,6 @@ export default function TimelinePage() {
 		if (progress > 1) progress = 1;
 	}
 
-	// Prepare timeline rendering
 	let lastCountry: string | null = null;
 	const timelineEntries = sortedLocations.map((location, index) => {
 		const showCountryHeader = location.resolvedCountry !== lastCountry;
@@ -307,8 +196,11 @@ export default function TimelinePage() {
 										<img
 											src={location.image_url}
 											alt={
-												location.image_name ||
-												`Bilde fra ${location.resolvedCity}`
+												location.image_name
+													? location.image_name
+													: location.resolvedCity
+														? `Bilde fra ${location.resolvedCity}`
+														: ""
 											}
 											className="w-full max-w-xs rounded-lg shadow border object-cover mx-auto"
 											style={{ maxHeight: 180 }}
@@ -350,25 +242,6 @@ export default function TimelinePage() {
 						<Link href="/">
 							<Button variant="outline">Tilbake til hovedside</Button>
 						</Link>
-						{process.env.NODE_ENV === "development" && (
-							<Button
-								variant={mockMode ? "destructive" : "secondary"}
-								onClick={() => {
-									if (!mockMode) {
-										// Generate 20 random mock entries
-										const mocks = Array.from({ length: 20 }, (_, i) =>
-											generateMockEntry(i),
-										);
-										setMockLocations(mocks);
-										setMockMode(true);
-									} else {
-										setMockMode(false);
-									}
-								}}
-							>
-								{mockMode ? "Fjern Mock Data" : "Generer Mock Data"}
-							</Button>
-						)}
 					</div>
 				</div>
 
