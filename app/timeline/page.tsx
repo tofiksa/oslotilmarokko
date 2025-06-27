@@ -50,6 +50,30 @@ function getCountryFlag(country: string | undefined) {
 	);
 }
 
+// --- Country normalization for progress bar ---
+const countryNameMap: Record<string, string> = {
+	norge: "Norge",
+	norway: "Norge",
+	sverige: "Sverige",
+	sweden: "Sverige",
+	danmark: "Danmark",
+	denmark: "Danmark",
+	tyskland: "Tyskland",
+	germany: "Tyskland",
+	deutschland: "Tyskland",
+	frankrike: "Frankrike",
+	france: "Frankrike",
+	spania: "Spania",
+	spain: "Spania",
+	marokko: "Marokko",
+	morocco: "Marokko",
+};
+function normalizeCountryName(name?: string) {
+	if (!name) return "";
+	const key = name.trim().toLowerCase();
+	return countryNameMap[key] || name;
+}
+
 export default function TimelinePage() {
 	const [locations, setLocations] = useState<Location[]>([]);
 	const [avatars, setAvatars] = useState<any[]>([]);
@@ -92,6 +116,9 @@ export default function TimelinePage() {
 	useEffect(() => {
 		fetchLocations();
 		fetchAvatars();
+		// We intentionally do NOT add fetchLocations or fetchAvatars to the dependency array
+		// because these functions are defined inline and would cause unnecessary re-runs.
+		// The data only needs to be fetched once on mount.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 
@@ -153,14 +180,15 @@ export default function TimelinePage() {
 
 	let lastCountry: string | null = null;
 	const timelineEntries = sortedLocations.map((location, index) => {
-		const showCountryHeader = location.resolvedCountry !== lastCountry;
-		lastCountry = location.resolvedCountry;
+		const currentCountry =
+			normalizeCountryName(location.resolvedCountry) ?? null;
+		const showCountryHeader = currentCountry !== lastCountry;
+		lastCountry = currentCountry;
 		return (
 			<div key={location.id}>
 				{showCountryHeader && (
 					<h2 className="text-xl sm:text-2xl font-bold mb-4 flex items-center gap-2">
-						{getCountryFlag(location.resolvedCountry)}{" "}
-						{location.resolvedCountry}
+						{getCountryFlag(currentCountry || undefined)} {currentCountry}
 					</h2>
 				)}
 				<div
@@ -175,8 +203,8 @@ export default function TimelinePage() {
 						<div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2">
 							<div className="min-w-0 flex-1">
 								<h3 className="font-semibold text-xs sm:text-base break-words flex items-center gap-2">
-									{getCountryFlag(location.resolvedCountry)}
-									{location.resolvedCity}, {location.resolvedCountry}
+									{getCountryFlag(currentCountry || undefined)}
+									{location.resolvedCity}, {currentCountry}
 									{location.id === latestEntryId && (
 										<span className="ml-2 px-2 py-0.5 rounded-full bg-blue-500 text-white text-xs font-semibold align-middle">
 											NY
@@ -228,6 +256,34 @@ export default function TimelinePage() {
 		);
 	});
 
+	// --- Journey Progress Bar Countries ---
+	const journeyCountries = [
+		"Norge",
+		"Sverige",
+		"Danmark",
+		"Tyskland",
+		"Frankrike",
+		"Spania",
+		"Marokko",
+	];
+
+	// Find the latest country reached in the journey (from sortedLocations)
+	let latestCountryIndex = 0;
+	if (sortedLocations.length > 0) {
+		const latestCountry = normalizeCountryName(
+			sortedLocations[0]?.resolvedCountry,
+		);
+		const idx = journeyCountries.findIndex((c) => c === latestCountry);
+		if (idx !== -1) {
+			latestCountryIndex = idx;
+		}
+	}
+	// Car progress is from 0 (Norge) to 6 (Marokko)
+	const progressSegments = journeyCountries.length - 1;
+	// Center the car over the segment: use (index + 0.5) / total segments
+	const carCenterProgress =
+		(latestCountryIndex + 0.5) / journeyCountries.length;
+	console.log("latestCountryIndex", latestCountryIndex);
 	return (
 		<div className="min-h-screen w-full bg-gradient-to-br from-blue-50 to-yellow-50 flex flex-col items-center justify-start">
 			<div className="w-full max-w-4xl px-2 sm:px-6 py-8">
@@ -245,35 +301,32 @@ export default function TimelinePage() {
 					</div>
 				</div>
 
-				{/* Journey visualization */}
-				<div className="mb-10">
-					<div className="w-full flex flex-col items-center">
-						<div className="w-full max-w-2xl relative">
-							<div className="h-6 bg-gradient-to-r from-blue-500 via-green-400 to-yellow-500 rounded-full relative">
-								<span className="absolute left-0 -top-8 text-blue-700 font-bold text-base sm:text-lg">
-									🇳🇴 Norge
-								</span>
-								<span className="absolute right-0 -top-8 text-yellow-700 font-bold text-base sm:text-lg">
-									🇲🇦 Marokko
-								</span>
-								{/* Car emoji visualizer */}
+				{/* Flag legend above the progress bar */}
+				<div className="flex justify-between w-full max-w-2xl mb-2 px-1">
+					{journeyCountries.map((country, idx) => (
+						<span key={country} className="text-xl sm:text-2xl select-none">
+							{getCountryFlag(country)}
+						</span>
+					))}
+				</div>
+				{/* Segmented progress bar with car inside */}
+				<div className="h-6 flex rounded-full overflow-visible border border-gray-300 bg-gray-100 relative w-full max-w-2xl">
+					{journeyCountries.map((country, idx) => (
+						<div
+							key={country}
+							className={`flex-1 h-full ${idx < latestCountryIndex ? "bg-green-400" : idx === latestCountryIndex ? "bg-yellow-300" : "bg-gray-200"} border-r border-gray-300 last:border-r-0 flex items-center justify-center relative`}
+						>
+							{idx === latestCountryIndex && (
 								<span
-									className="absolute -top-8 text-xl sm:text-2xl transition-all duration-500"
-									style={{
-										left: `calc(${(progress * 100).toFixed(2)}% - 1.25rem)`,
-										display: "inline-block",
-										transform: "scaleX(-1)",
-									}}
+									className="text-xl sm:text-2xl transition-all duration-500"
+									style={{ transform: "scaleX(-1)" }}
 									title="Reisens fremdrift"
 								>
-									🚗
+									🏎️
 								</span>
-							</div>
+							)}
 						</div>
-						<p className="mt-2 text-xs sm:text-sm text-gray-500 text-center">
-							Start: Norge &rarr; Mål: Marokko
-						</p>
-					</div>
+					))}
 				</div>
 
 				{/* Timeline: globally sorted, with country heading only when country changes */}
