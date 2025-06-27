@@ -368,13 +368,29 @@ export default function HomePage() {
 										)}
 									</div>
 								</div>
-								<div className="text-left sm:text-right">
+								<div className="text-left sm:text-right flex flex-col justify-between">
 									<p className="text-sm text-gray-500">Koordinater</p>
 									<p className="font-mono text-xs sm:text-sm break-all">
 										{resolvedCurrentLocation.latitude.toFixed(4)},{" "}
 										{resolvedCurrentLocation.longitude.toFixed(4)}
 									</p>
 								</div>
+							</div>
+							{/* Prominent Timeline Link - mobile friendly */}
+							<div className="mt-6 flex justify-center">
+								<Link
+									href="/timeline"
+									className="w-full sm:w-auto flex justify-center"
+								>
+									<Button
+										variant="default"
+										size="lg"
+										className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg px-6 py-3 flex items-center gap-2 text-base shadow-md"
+									>
+										<Navigation className="w-5 h-5" />
+										Se hele tidslinjen
+									</Button>
+								</Link>
 							</div>
 						</CardContent>
 					</Card>
