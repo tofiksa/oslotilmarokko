@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useId } from "react";
 import { Button } from "@/components/ui/button";
 import { Maximize, Minimize, X } from "lucide-react";
 import type { Location } from "@/lib/supabase";
+import { reverseGeocode } from "@/lib/geocode";
 
 // Declare Leaflet types
 declare global {
@@ -27,37 +28,6 @@ interface Avatar {
 
 interface TravelMapProps {
 	locations: (Location & { avatar?: Avatar })[];
-}
-
-// Add a simple in-memory cache for geocoding results
-const geocodeCache: Record<string, { city?: string; country?: string }> = {};
-
-// Utility to fetch city/country from coordinates using Nominatim
-async function reverseGeocode(
-	lat: number,
-	lon: number,
-): Promise<{ city?: string; country?: string }> {
-	const cacheKey = `${lat.toFixed(5)},${lon.toFixed(5)}`;
-	if (geocodeCache[cacheKey]) return geocodeCache[cacheKey];
-	try {
-		const res = await fetch(
-			`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=10&addressdetails=1`,
-			{ headers: { "User-Agent": "oslotilmarokko/1.0" } },
-		);
-		if (!res.ok) throw new Error("Geocoding failed");
-		const data = await res.json();
-		const city =
-			data.address.city ||
-			data.address.town ||
-			data.address.village ||
-			data.address.hamlet ||
-			data.address.municipality;
-		const country = data.address.country;
-		geocodeCache[cacheKey] = { city, country };
-		return { city, country };
-	} catch (e) {
-		return {};
-	}
 }
 
 // Global promise to ensure Leaflet assets are loaded only once
@@ -366,7 +336,7 @@ export default function TravelMap({ locations }: TravelMapProps) {
 				mapRef.current.parentNode.removeChild(mapRef.current);
 			}
 		};
-	}, [resolvedLocations, mapId]);
+	}, [resolvedLocations]);
 
 	return (
 		<div
