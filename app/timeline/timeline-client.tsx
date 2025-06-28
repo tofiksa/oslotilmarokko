@@ -10,36 +10,57 @@ import Link from "next/link";
 import { useId } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 
+function normalizeCountry(country: string | undefined): string {
+	if (!country) return "";
+	const map: Record<string, string> = {
+		Norge: "Norway",
+		Norway: "Norway",
+		Marokko: "Morocco",
+		Morocco: "Morocco",
+		France: "France",
+		Frankrike: "France",
+		Spain: "Spain",
+		Spania: "Spain",
+		España: "Spain",
+		Germany: "Germany",
+		Tyskland: "Germany",
+		Italy: "Italy",
+		Italia: "Italy",
+		Portugal: "Portugal",
+		Belgium: "Belgium",
+		Belgia: "Belgium",
+		Netherlands: "Netherlands",
+		Nederland: "Netherlands",
+		Denmark: "Denmark",
+		Danmark: "Denmark",
+		Sweden: "Sweden",
+		Sverige: "Sweden",
+		"United Kingdom": "United Kingdom",
+		Storbritannia: "United Kingdom",
+	};
+	return map[country] || country;
+}
+
 function getCountryFlag(country: string | undefined) {
-	if (!country) return null;
+	const normalized = normalizeCountry(country);
+	console.log("normalized", normalized);
 	const flags: Record<string, string> = {
-		Norge: "🇳🇴",
 		Norway: "🇳🇴",
-		Marokko: "🇲🇦",
 		Morocco: "🇲🇦",
 		France: "🇫🇷",
-		Frankrike: "🇫🇷",
 		Spain: "🇪🇸",
-		Spania: "🇪🇸",
 		Germany: "🇩🇪",
-		Tyskland: "🇩🇪",
 		Italy: "🇮🇹",
-		Italia: "🇮🇹",
 		Portugal: "🇵🇹",
 		Belgium: "🇧🇪",
-		Belgia: "🇧🇪",
 		Netherlands: "🇳🇱",
-		Nederland: "🇳🇱",
 		Denmark: "🇩🇰",
-		Danmark: "🇩🇰",
 		Sweden: "🇸🇪",
-		Sverige: "🇸🇪",
 		"United Kingdom": "🇬🇧",
-		Storbritannia: "🇬🇧",
 	};
 	return (
-		<span className="mr-1" title={country}>
-			{flags[country] || "🌍"}
+		<span className="mr-1" title={normalized}>
+			{flags[normalized] || "��"}
 		</span>
 	);
 }
@@ -67,11 +88,12 @@ export default function TimelinePage({
 		async function resolveAllLocations() {
 			const resolved = await Promise.all(
 				locations.map(async (loc) => {
+					const normalizedCountry = normalizeCountry(loc.country);
 					if (loc.city && loc.country)
 						return {
 							...loc,
 							resolvedCity: loc.city,
-							resolvedCountry: loc.country,
+							resolvedCountry: normalizedCountry,
 						};
 					// Optionally, add reverse geocoding here if needed
 					return {
@@ -79,7 +101,7 @@ export default function TimelinePage({
 						resolvedCity:
 							loc.city ||
 							`(${loc.latitude.toFixed(2)}, ${loc.longitude.toFixed(2)})`,
-						resolvedCountry: loc.country || "",
+						resolvedCountry: normalizedCountry,
 					};
 				}),
 			);
@@ -126,6 +148,10 @@ export default function TimelinePage({
 					<h2 className="text-xl sm:text-2xl font-bold mb-4 flex items-center gap-2">
 						{getCountryFlag(location.resolvedCountry)}{" "}
 						{location.resolvedCountry}
+						{/* Debug: show all country variants */}
+						<span className="ml-2 text-xs text-gray-400 font-mono">
+							(original: {location.country})
+						</span>
 					</h2>
 				)}
 				<div
@@ -142,12 +168,20 @@ export default function TimelinePage({
 								<h3 className="font-semibold text-xs sm:text-base break-words flex items-center gap-2">
 									{getCountryFlag(location.resolvedCountry)}
 									{location.resolvedCity}, {location.resolvedCountry}
+									{/* Debug: show all country variants */}
+									<span className="ml-2 text-xs text-gray-400 font-mono">
+										(original: {location.country})
+									</span>
 									{location.id === latestEntryId && (
 										<span className="ml-2 px-2 py-0.5 rounded-full bg-blue-500 text-white text-xs font-semibold align-middle">
 											NY
 										</span>
 									)}
 								</h3>
+								<p className="text-xs text-gray-400 font-mono">
+									[Debug] resolvedCountry: {location.resolvedCountry}, original:{" "}
+									{location.country}
+								</p>
 								<p className="text-xs sm:text-sm text-gray-600 break-all">
 									{new Date(location.timestamp).toLocaleString("no-NO")}
 								</p>

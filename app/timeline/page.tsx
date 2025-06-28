@@ -25,6 +25,7 @@ function getCountryFlag(country: string | undefined) {
 		Frankrike: "🇫🇷",
 		Spain: "🇪🇸",
 		Spania: "🇪🇸",
+		España: "🇪🇸",
 		Germany: "🇩🇪",
 		Tyskland: "🇩🇪",
 		Deutschland: "🇩🇪",
@@ -65,6 +66,7 @@ const countryNameMap: Record<string, string> = {
 	france: "Frankrike",
 	spania: "Spania",
 	spain: "Spania",
+	españa: "Spania",
 	marokko: "Marokko",
 	morocco: "Marokko",
 };
