@@ -6,6 +6,7 @@ import { Maximize, Minimize, X, Loader2 } from "lucide-react";
 import type { Location } from "@/lib/supabase";
 import { reverseGeocode } from "@/lib/geocode";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useRouter } from "next/navigation";
 
 // Declare Leaflet types
 declare global {
@@ -60,11 +61,11 @@ function loadLeafletAssets() {
 }
 
 export default function TravelMap({ locations }: TravelMapProps) {
+	console.debug("[TravelMap] Received locations prop:", locations);
 	const mapId = useId();
 	const mapRef = useRef<HTMLDivElement>(null);
 	const mapContainerRef = useRef<HTMLDivElement>(null);
 	const mapInstanceRef = useRef<any>(null);
-	const [isFullscreen, setIsFullscreen] = useState(false);
 	const [resolvedLocations, setResolvedLocations] = useState<
 		(Location & {
 			avatar?: Avatar;
@@ -77,73 +78,7 @@ export default function TravelMap({ locations }: TravelMapProps) {
 	const markersRef = useRef<any[]>([]);
 	const polylineRef = useRef<any>(null);
 	const [error, setError] = useState<string | null>(null);
-
-	// Handle fullscreen changes
-	useEffect(() => {
-		const handleFullscreenChange = () => {
-			setIsFullscreen(!!document.fullscreenElement);
-
-			// Resize map when fullscreen changes
-			if (mapInstanceRef.current) {
-				setTimeout(() => {
-					mapInstanceRef.current.invalidateSize();
-				}, 100);
-			}
-		};
-
-		document.addEventListener("fullscreenchange", handleFullscreenChange);
-		document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
-		document.addEventListener("mozfullscreenchange", handleFullscreenChange);
-		document.addEventListener("MSFullscreenChange", handleFullscreenChange);
-
-		return () => {
-			document.removeEventListener("fullscreenchange", handleFullscreenChange);
-			document.removeEventListener(
-				"webkitfullscreenchange",
-				handleFullscreenChange,
-			);
-			document.removeEventListener(
-				"mozfullscreenchange",
-				handleFullscreenChange,
-			);
-			document.removeEventListener(
-				"MSFullscreenChange",
-				handleFullscreenChange,
-			);
-		};
-	}, []);
-
-	const toggleFullscreen = async () => {
-		if (!mapContainerRef.current) return;
-
-		try {
-			if (!document.fullscreenElement) {
-				// Enter fullscreen
-				if (mapContainerRef.current.requestFullscreen) {
-					await mapContainerRef.current.requestFullscreen();
-				} else if ((mapContainerRef.current as any).webkitRequestFullscreen) {
-					await (mapContainerRef.current as any).webkitRequestFullscreen();
-				} else if ((mapContainerRef.current as any).mozRequestFullScreen) {
-					await (mapContainerRef.current as any).mozRequestFullScreen();
-				} else if ((mapContainerRef.current as any).msRequestFullscreen) {
-					await (mapContainerRef.current as any).msRequestFullscreen();
-				}
-			} else {
-				// Exit fullscreen
-				if (document.exitFullscreen) {
-					await document.exitFullscreen();
-				} else if ((document as any).webkitExitFullscreen) {
-					await (document as any).webkitExitFullscreen();
-				} else if ((document as any).mozCancelFullScreen) {
-					await (document as any).mozCancelFullScreen();
-				} else if ((document as any).msExitFullscreen) {
-					await (document as any).msExitFullscreen();
-				}
-			}
-		} catch (error) {
-			console.error("Fullscreen error:", error);
-		}
-	};
+	const router = useRouter();
 
 	useEffect(() => {
 		let cancelled = false;
@@ -193,6 +128,10 @@ export default function TravelMap({ locations }: TravelMapProps) {
 			cancelled = true;
 		};
 	}, [locations]);
+
+	useEffect(() => {
+		console.debug("[TravelMap] Computed resolvedLocations:", resolvedLocations);
+	}, [resolvedLocations]);
 
 	// Track Leaflet asset loading
 	useEffect(() => {
@@ -405,99 +344,46 @@ export default function TravelMap({ locations }: TravelMapProps) {
 	const isLoading = !isMapReady && !error;
 
 	return (
-		<div
-			ref={mapContainerRef}
-			className={`relative ${isFullscreen ? "fullscreen-map-container" : ""}`}
-		>
-			{/* Fullscreen Navigation Bar */}
-			{isFullscreen && (
-				<div className="absolute top-0 left-0 right-0 z-[1000] bg-white/95 backdrop-blur border-b shadow-sm">
-					<div className="flex items-center justify-between p-4">
-						<div className="flex items-center space-x-4">
-							<h2 className="text-lg font-semibold text-gray-900">
-								Oslo til Marokko - Reisekart
-							</h2>
-							<div className="hidden sm:flex items-center space-x-2 text-sm text-gray-600">
-								<span>{locations.length} steder besøkt</span>
-								<span>•</span>
-								<span>
-									{locations.filter((loc) => loc.image_url).length} bilder delt
-								</span>
-								<span>•</span>
-								<span>
-									Sist oppdatert:{" "}
-									{locations[0]
-										? new Date(locations[0].timestamp).toLocaleDateString(
-												"no-NO",
-											)
-										: "Aldri"}
-								</span>
-							</div>
-						</div>
-						<div className="flex items-center space-x-2">
-							<Button
-								variant="outline"
-								size="sm"
-								onClick={() => window.open("/", "_blank")}
-								className="hidden sm:inline-flex"
-							>
-								Åpne hovedside
-							</Button>
-							<Button
-								variant="outline"
-								size="sm"
-								onClick={() => window.open("/admin", "_blank")}
-								className="hidden sm:inline-flex"
-							>
-								Admin
-							</Button>
-							<Button
-								variant="outline"
-								size="sm"
-								onClick={toggleFullscreen}
-								className="flex items-center space-x-1"
-							>
-								<X className="w-4 h-4" />
-								<span className="hidden sm:inline">Lukk fullskjerm</span>
-							</Button>
-						</div>
-					</div>
-				</div>
-			)}
-
-			{/* Fullscreen Toggle Button */}
+		<div ref={mapContainerRef} className="relative">
+			{/* Fullscreen Toggle Button replaced with navigation */}
 			<Button
-				onClick={toggleFullscreen}
+				onClick={() => router.push("/timeline/map")}
 				variant="secondary"
 				size="sm"
-				className={`absolute ${isFullscreen ? "top-20 right-4" : "top-2 right-2"} z-[999] bg-white/90 hover:bg-white shadow-md`}
-				title={isFullscreen ? "Lukk fullskjerm" : "Åpne i fullskjerm"}
+				className="absolute top-2 right-2 z-[999] bg-white/90 hover:bg-white shadow-md"
+				title="Åpne i fullskjerm"
 			>
-				{isFullscreen ? (
-					<Minimize className="w-4 h-4" />
-				) : (
-					<Maximize className="w-4 h-4" />
-				)}
+				<Maximize className="w-4 h-4" />
 			</Button>
-
-			{/* Map Container, Loading Skeleton, or Error Message */}
+			{/* Map Container, Loading Skeleton, or Error Message (no fullscreen logic) */}
 			{error ? (
 				<div
-					className={`w-full rounded-lg flex items-center justify-center bg-red-50 border border-red-200 text-red-700 ${isFullscreen ? "h-screen pt-16" : "h-64 sm:h-96"}`}
+					className={`w-full rounded-lg flex items-center justify-center bg-red-50 border border-red-200 text-red-700`}
 				>
 					<p className="text-center px-4">{error}</p>
 				</div>
 			) : isLoading ? (
 				<Skeleton
-					className={`w-full rounded-lg ${isFullscreen ? "h-screen pt-16" : "h-64 sm:h-96"}`}
+					className={`w-full rounded-lg`}
 					style={{ touchAction: "pan-x pan-y" }}
 				/>
 			) : (
 				<div
 					ref={mapRef}
 					id={`leaflet-map-${mapId}`}
-					className={`w-full rounded-lg touch-pan-y ${isFullscreen ? "h-screen pt-16" : "h-64 sm:h-96"}`}
-					style={{ touchAction: "pan-x pan-y", position: "relative" }}
+					className={`w-full touch-pan-y ${typeof window !== "undefined" && window.innerHeight > 600 ? "" : "rounded-lg"}`}
+					style={{
+						touchAction: "pan-x pan-y",
+						position: "relative",
+						minHeight:
+							typeof window !== "undefined" && window.innerHeight > 600
+								? "100vh"
+								: 400,
+						height:
+							typeof window !== "undefined" && window.innerHeight > 600
+								? "100vh"
+								: "100%",
+					}}
 				>
 					{/* Overlay spinner while markers are loading */}
 					{isMarkersLoading && (
@@ -507,19 +393,6 @@ export default function TravelMap({ locations }: TravelMapProps) {
 					)}
 				</div>
 			)}
-
-			{/* Fullscreen Styles */}
-			<style jsx>{`
-        .fullscreen-map-container {
-          position: fixed !important;
-          top: 0 !important;
-          left: 0 !important;
-          width: 100vw !important;
-          height: 100vh !important;
-          z-index: 9999 !important;
-          background: white;
-        }
-      `}</style>
 		</div>
 	);
 }

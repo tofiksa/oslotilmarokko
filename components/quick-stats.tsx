@@ -26,7 +26,7 @@ export default function QuickStats({
 					<p className="text-2xl font-bold">
 						{totalExpenses.toLocaleString("no-NO")}
 					</p>
-					<p className="text-sm text-gray-600">Kroner brukt (ca.)</p>
+					<p className="text-sm text-gray-600">Reisekostnader så langt (ca.)</p>
 				</CardContent>
 			</Card>
 			<Card className="bg-white shadow-lg">

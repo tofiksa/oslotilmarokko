@@ -285,7 +285,7 @@ export default function TimelinePage() {
 	// Center the car over the segment: use (index + 0.5) / total segments
 	const carCenterProgress =
 		(latestCountryIndex + 0.5) / journeyCountries.length;
-	console.log("latestCountryIndex", latestCountryIndex);
+
 	return (
 		<div className="min-h-screen w-full bg-gradient-to-br from-blue-50 to-yellow-50 flex flex-col items-center justify-start">
 			<div className="w-full max-w-4xl px-2 sm:px-6 py-8">
