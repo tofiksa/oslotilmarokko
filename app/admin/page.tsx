@@ -34,6 +34,7 @@ import ProtectedRoute from "@/components/protected-route";
 import ImageConverterComponent from "@/components/image-converter";
 import { ImageConverter } from "@/lib/image-utils";
 import Image from "next/image";
+import { useJourney } from "@/lib/journey";
 
 function AdminPageContent() {
 	const [loading, setLoading] = useState(false);
@@ -57,6 +58,7 @@ function AdminPageContent() {
 	const { toast } = useToast();
 	const [avatars, setAvatars] = useState<Avatar[]>([]);
 	const [selectedAvatarId, setSelectedAvatarId] = useState<number | null>(null);
+	const { journeyId } = useJourney();
 
 	useEffect(() => {
 		const fetchAvatars = async () => {
@@ -258,6 +260,7 @@ function AdminPageContent() {
 					image_url: imageUrl,
 					image_name: imageName,
 					timestamp: new Date().toISOString(),
+					journey_id: journeyId, // <-- Legg til denne linjen
 				},
 			]);
 

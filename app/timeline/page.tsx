@@ -1,350 +1,37 @@
-"use client";
-
-import { useEffect, useState, useRef } from "react";
-import { supabase, type Location } from "@/lib/supabase";
-import dynamic from "next/dynamic";
-import AvatarPreview from "@/components/avatar-preview";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { supabase } from "@/lib/supabase";
 import Link from "next/link";
-import { useId } from "react";
-import { reverseGeocode } from "@/lib/geocode";
+import { Button } from "@/components/ui/button";
 
-// Dynamically import the map component (if needed later)
-// const TravelMap = dynamic(() => import("@/components/travel-map"), { ssr: false });
+export default async function TimelineOverview() {
+	// Hent journeys server-side
+	const { data: journeys, error } = await supabase
+		.from("journeys")
+		.select("id, name, slug")
+		.order("created_at", { ascending: true });
 
-function getCountryFlag(country: string | undefined) {
-	if (!country) return null;
-	// Simple mapping for Norway and Morocco, fallback to globe
-	const flags: Record<string, string> = {
-		Norge: "🇳🇴",
-		Norway: "🇳🇴",
-		Marokko: "🇲🇦",
-		Morocco: "🇲🇦",
-		France: "🇫🇷",
-		Frankrike: "🇫🇷",
-		Spain: "🇪🇸",
-		Spania: "🇪🇸",
-		España: "🇪🇸",
-		Germany: "🇩🇪",
-		Tyskland: "🇩🇪",
-		Deutschland: "🇩🇪",
-		Italy: "🇮🇹",
-		Italia: "🇮🇹",
-		Portugal: "🇵🇹",
-		Belgium: "🇧🇪",
-		Belgia: "🇧🇪",
-		Netherlands: "🇳🇱",
-		Nederland: "🇳🇱",
-		Denmark: "🇩🇰",
-		Danmark: "🇩🇰",
-		Sweden: "🇸🇪",
-		Sverige: "🇸🇪",
-		"United Kingdom": "🇬🇧",
-		Storbritannia: "🇬🇧",
-		// Add more as needed
-	};
-	return (
-		<span className="mr-1" title={country}>
-			{flags[country] || "🌍"}
-		</span>
-	);
-}
-
-// --- Country normalization for progress bar ---
-const countryNameMap: Record<string, string> = {
-	norge: "Norge",
-	norway: "Norge",
-	sverige: "Sverige",
-	sweden: "Sverige",
-	danmark: "Danmark",
-	denmark: "Danmark",
-	tyskland: "Tyskland",
-	germany: "Tyskland",
-	deutschland: "Tyskland",
-	frankrike: "Frankrike",
-	france: "Frankrike",
-	spania: "Spania",
-	spain: "Spania",
-	españa: "Spania",
-	marokko: "Marokko",
-	morocco: "Marokko",
-};
-function normalizeCountryName(name?: string) {
-	if (!name) return "";
-	const key = name.trim().toLowerCase();
-	return countryNameMap[key] || name;
-}
-
-export default function TimelinePage() {
-	const [locations, setLocations] = useState<Location[]>([]);
-	const [avatars, setAvatars] = useState<any[]>([]);
-	const [resolvedLocations, setResolvedLocations] = useState<
-		(Location & {
-			avatar?: any;
-			resolvedCity?: string;
-			resolvedCountry?: string;
-		})[]
-	>([]);
-	const [loading, setLoading] = useState(true);
-
-	const fetchAvatars = async () => {
-		try {
-			const { data } = await supabase
-				.from("avatars")
-				.select("*")
-				.order("created_at", { ascending: false });
-			setAvatars(data || []);
-		} catch (error) {
-			console.error("Error fetching avatars:", error);
-		}
-	};
-
-	const fetchLocations = async () => {
-		try {
-			const { data, error } = await supabase
-				.from("locations")
-				.select(`*, avatar:avatars(*)`)
-				.order("timestamp", { ascending: false });
-			if (error) throw error;
-			setLocations(data || []);
-		} catch (error) {
-			console.error("Error fetching locations:", error);
-		} finally {
-			setLoading(false);
-		}
-	};
-
-	useEffect(() => {
-		fetchLocations();
-		fetchAvatars();
-		// We intentionally do NOT add fetchLocations or fetchAvatars to the dependency array
-		// because these functions are defined inline and would cause unnecessary re-runs.
-		// The data only needs to be fetched once on mount.
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, []);
-
-	useEffect(() => {
-		let cancelled = false;
-		async function resolveAllLocations() {
-			const resolved = await Promise.all(
-				locations.map(async (loc) => {
-					if (loc.city && loc.country)
-						return {
-							...loc,
-							resolvedCity: loc.city,
-							resolvedCountry: loc.country,
-						};
-					const geo = await reverseGeocode(loc.latitude, loc.longitude);
-					return {
-						...loc,
-						resolvedCity:
-							loc.city ||
-							geo.city ||
-							`(${loc.latitude.toFixed(2)}, ${loc.longitude.toFixed(2)})`,
-						resolvedCountry: loc.country || geo.country || "",
-					};
-				}),
-			);
-			if (!cancelled) setResolvedLocations(resolved);
-		}
-		resolveAllLocations();
-		return () => {
-			cancelled = true;
-		};
-	}, [locations]);
-
-	// Only use real data
-	const sortedLocations = [...resolvedLocations].sort(
-		(a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
-	);
-	const latestEntryId = sortedLocations[0]?.id;
-
-	// Calculate journey progress for car position
-	const allCountries = Array.from(
-		new Set(sortedLocations.map((loc) => loc.resolvedCountry)),
-	);
-	const totalCountries = allCountries.length;
-	const totalLocations = sortedLocations.length;
-	let progress = 0;
-	if (totalCountries > 1 && totalLocations > 0) {
-		const currentCountry = sortedLocations[0]?.resolvedCountry;
-		const currentCountryIndex = allCountries.findIndex(
-			(c) => c === currentCountry,
-		);
-		progress =
-			totalCountries > 1
-				? (totalCountries - 1 - currentCountryIndex) / (totalCountries - 1)
-				: 0;
-		if (progress < 0) progress = 0;
-		if (progress > 1) progress = 1;
-	}
-
-	let lastCountry: string | null = null;
-	const timelineEntries = sortedLocations.map((location, index) => {
-		const currentCountry =
-			normalizeCountryName(location.resolvedCountry) ?? null;
-		const showCountryHeader = currentCountry !== lastCountry;
-		lastCountry = currentCountry;
+	if (error) {
 		return (
-			<div key={location.id}>
-				{showCountryHeader && (
-					<h2 className="text-xl sm:text-2xl font-bold mb-4 flex items-center gap-2">
-						{getCountryFlag(currentCountry || undefined)} {currentCountry}
-					</h2>
-				)}
-				<div
-					className={`flex flex-col sm:flex-row items-start gap-3 sm:gap-4 p-3 sm:p-4 border rounded-lg hover:bg-gray-50 ${location.id === latestEntryId ? "border-2 border-blue-500 bg-blue-50 shadow" : ""}`}
-				>
-					<div className="flex-shrink-0 mt-1">
-						<div
-							className={`w-3 h-3 rounded-full ${index === 0 ? "bg-red-500" : "bg-blue-500"}`}
-						/>
-					</div>
-					<div className="flex-grow min-w-0">
-						<div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2">
-							<div className="min-w-0 flex-1">
-								<h3 className="font-semibold text-xs sm:text-base break-words flex items-center gap-2">
-									{getCountryFlag(currentCountry || undefined)}
-									{location.resolvedCity}, {currentCountry}
-									{location.id === latestEntryId && (
-										<span className="ml-2 px-2 py-0.5 rounded-full bg-blue-500 text-white text-xs font-semibold align-middle">
-											NY
-										</span>
-									)}
-								</h3>
-								<p className="text-xs sm:text-sm text-gray-600 break-all">
-									{new Date(location.timestamp).toLocaleString("no-NO")}
-								</p>
-								{location.notes && (
-									<p className="text-xs sm:text-sm text-gray-700 mt-1 italic break-words">
-										"{location.notes}"
-									</p>
-								)}
-								{location.image_url && (
-									<div className="mt-2">
-										<img
-											src={location.image_url}
-											alt={
-												location.image_name
-													? location.image_name
-													: location.resolvedCity
-														? `Bilde fra ${location.resolvedCity}`
-														: ""
-											}
-											className="w-full max-w-xs rounded-lg shadow border object-cover mx-auto"
-											style={{ maxHeight: 180 }}
-										/>
-										{location.image_name && (
-											<p className="text-xs text-gray-500 text-center mt-1">
-												{location.image_name}
-											</p>
-										)}
-									</div>
-								)}
-								{location.avatar && (
-									<p className="text-xs text-blue-600 mt-1 font-medium">
-										📍 Rapportert av {location.avatar.name}
-									</p>
-								)}
-							</div>
-							<span className="text-xs text-gray-400 font-mono break-all sm:text-right mt-2 sm:mt-0">
-								{location.latitude.toFixed(4)}, {location.longitude.toFixed(4)}
-							</span>
-						</div>
-					</div>
+			<div className="flex items-center justify-center min-h-screen">
+				<div className="text-center text-red-600">
+					Kunne ikke hente reiser: {error.message}
 				</div>
 			</div>
 		);
-	});
-
-	// --- Journey Progress Bar Countries ---
-	const journeyCountries = [
-		"Norge",
-		"Sverige",
-		"Danmark",
-		"Tyskland",
-		"Frankrike",
-		"Spania",
-		"Marokko",
-	];
-
-	// Find the latest country reached in the journey (from sortedLocations)
-	let latestCountryIndex = 0;
-	if (sortedLocations.length > 0) {
-		const latestCountry = normalizeCountryName(
-			sortedLocations[0]?.resolvedCountry,
-		);
-		const idx = journeyCountries.findIndex((c) => c === latestCountry);
-		if (idx !== -1) {
-			latestCountryIndex = idx;
-		}
 	}
-	// Car progress is from 0 (Norge) to 6 (Marokko)
-	const progressSegments = journeyCountries.length - 1;
-	// Center the car over the segment: use (index + 0.5) / total segments
-	const carCenterProgress =
-		(latestCountryIndex + 0.5) / journeyCountries.length;
 
 	return (
-		<div className="min-h-screen w-full bg-gradient-to-br from-blue-50 to-yellow-50 flex flex-col items-center justify-start">
-			<div className="w-full max-w-4xl px-2 sm:px-6 py-8">
-				<div className="text-center mb-8">
-					<h1 className="text-4xl font-bold text-gray-900 mb-2">
-						🚗 Oslo til Marokko: Tidslinje
-					</h1>
-					<p className="text-lg text-gray-600 mb-4">
-						Hele reisen, land for land, fra start til mål
-					</p>
-					<div className="flex justify-center gap-4 mb-4">
-						<Link href="/">
-							<Button variant="outline">Tilbake til hovedside</Button>
+		<div className="flex flex-col items-center justify-center min-h-screen">
+			<h1 className="text-2xl font-bold mb-4">Velg en reise</h1>
+			<div className="flex flex-col gap-4 w-full max-w-md">
+				{!journeys || journeys.length === 0 ? (
+					<div className="text-gray-500 text-center">Ingen reiser funnet.</div>
+				) : (
+					journeys.map((j) => (
+						<Link key={j.id} href={`/timeline/${j.slug}`}>
+							<Button className="w-full text-lg justify-start">{j.name}</Button>
 						</Link>
-					</div>
-				</div>
-
-				{/* Flag legend above the progress bar */}
-				<div className="flex justify-between w-full max-w-2xl mb-2 px-1">
-					{journeyCountries.map((country, idx) => (
-						<span key={country} className="text-xl sm:text-2xl select-none">
-							{getCountryFlag(country)}
-						</span>
-					))}
-				</div>
-				{/* Segmented progress bar with car inside */}
-				<div className="h-6 flex rounded-full overflow-visible border border-gray-300 bg-gray-100 relative w-full max-w-2xl">
-					{journeyCountries.map((country, idx) => (
-						<div
-							key={country}
-							className={`flex-1 h-full ${idx < latestCountryIndex ? "bg-green-400" : idx === latestCountryIndex ? "bg-yellow-300" : "bg-gray-200"} border-r border-gray-300 last:border-r-0 flex items-center justify-center relative`}
-						>
-							{idx === latestCountryIndex && (
-								<span
-									className="text-xl sm:text-2xl transition-all duration-500"
-									style={{ transform: "scaleX(-1)" }}
-									title="Reisens fremdrift"
-								>
-									🏎️
-								</span>
-							)}
-						</div>
-					))}
-				</div>
-
-				{/* Timeline: globally sorted, with country heading only when country changes */}
-				<div className="space-y-10">
-					{loading ? (
-						<div className="text-center py-8 text-gray-500">
-							<p>Laster tidslinje…</p>
-						</div>
-					) : sortedLocations.length === 0 ? (
-						<div className="text-center py-8 text-gray-500">
-							<p>Ingen posisjoner ennå. Start reisen din!</p>
-						</div>
-					) : (
-						timelineEntries
-					)}
-				</div>
+					))
+				)}
 			</div>
 		</div>
 	);

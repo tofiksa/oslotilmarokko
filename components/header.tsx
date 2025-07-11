@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import {
@@ -17,6 +17,15 @@ import {
 	Clock,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
+import { useJourney } from "@/lib/journey";
+import { supabase } from "@/lib/supabase";
+import {
+	Select,
+	SelectTrigger,
+	SelectContent,
+	SelectItem,
+	SelectValue,
+} from "@/components/ui/select";
 
 const navigation = [
 	{
@@ -56,6 +65,92 @@ const navigation = [
 	},
 ];
 
+function JourneySelector() {
+	const { journeyId, setJourneyId } = useJourney();
+	const [journeys, setJourneys] = useState<
+		{ id: string; name: string; slug: string }[]
+	>([]);
+	const [loading, setLoading] = useState(true);
+	const [error, setError] = useState<string | null>(null);
+	const pathname = usePathname();
+	const router = useRouter();
+
+	useEffect(() => {
+		async function fetchJourneys() {
+			setLoading(true);
+			setError(null);
+			const { data, error } = await supabase
+				.from("journeys")
+				.select("id, name, slug")
+				.order("created_at", { ascending: true });
+			if (error) {
+				setError("Kunne ikke hente reiser fra databasen.");
+				setJourneys([]);
+			} else if (data) {
+				setJourneys(data);
+				if (!journeyId && data.length > 0) {
+					setJourneyId(data[0].id);
+				}
+			}
+			setLoading(false);
+		}
+		fetchJourneys();
+	}, [journeyId, setJourneyId]);
+
+	const handleChange = (val: string) => {
+		setJourneyId(val);
+		const selected = journeys.find((j) => j.id === val);
+		if (selected && pathname.startsWith("/timeline/")) {
+			router.push(`/timeline/${selected.slug}`);
+		}
+	};
+
+	if (loading) {
+		return (
+			<Select disabled>
+				<SelectTrigger className="mr-4 min-w-[160px]">
+					<SelectValue placeholder="Laster reiser..." />
+				</SelectTrigger>
+			</Select>
+		);
+	}
+
+	if (error) {
+		return (
+			<Select disabled>
+				<SelectTrigger className="mr-4 min-w-[160px] border-red-500 text-red-600">
+					<SelectValue placeholder={error} />
+				</SelectTrigger>
+			</Select>
+		);
+	}
+
+	if (journeys.length === 0) {
+		return (
+			<Select disabled>
+				<SelectTrigger className="mr-4 min-w-[160px]">
+					<SelectValue placeholder="Ingen reiser funnet" />
+				</SelectTrigger>
+			</Select>
+		);
+	}
+
+	return (
+		<Select value={journeyId} onValueChange={handleChange} disabled={loading}>
+			<SelectTrigger className="mr-4 min-w-[160px]">
+				<SelectValue placeholder="Velg reise" />
+			</SelectTrigger>
+			<SelectContent>
+				{journeys.map((j) => (
+					<SelectItem key={j.id} value={j.id}>
+						{j.name}
+					</SelectItem>
+				))}
+			</SelectContent>
+		</Select>
+	);
+}
+
 export default function Header() {
 	const [isOpen, setIsOpen] = useState(false);
 	const pathname = usePathname();
@@ -80,7 +175,8 @@ export default function Header() {
 							Reisesporing
 						</span>
 					</Link>
-
+					{/* Journey Selector */}
+					<JourneySelector />
 					{/* Desktop Navigation */}
 					<nav className="hidden md:flex items-center space-x-1">
 						{navigation.map((item) => {

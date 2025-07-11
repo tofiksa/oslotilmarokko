@@ -5,6 +5,7 @@ import { supabase, type Location } from "@/lib/supabase";
 import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
+import { useJourney } from "@/lib/journey";
 
 const TravelMap = dynamic(() => import("@/components/travel-map"), {
 	ssr: false,
@@ -12,15 +13,18 @@ const TravelMap = dynamic(() => import("@/components/travel-map"), {
 });
 
 export default function FullscreenMapPage() {
+	const { journeyId } = useJourney();
 	const [locations, setLocations] = useState<Location[]>([]);
 	const [loading, setLoading] = useState(true);
 
 	useEffect(() => {
+		if (!journeyId) return;
 		const fetchLocations = async () => {
 			try {
 				const { data, error } = await supabase
 					.from("locations")
 					.select(`*, avatar:avatars(*)`)
+					.eq("journey_id", journeyId)
 					.order("timestamp", { ascending: false });
 				if (error) throw error;
 
@@ -31,8 +35,23 @@ export default function FullscreenMapPage() {
 				setLoading(false);
 			}
 		};
+		setLoading(true);
 		fetchLocations();
-	}, []);
+	}, [journeyId]);
+
+	if (!journeyId) {
+		return (
+			<div className="flex items-center justify-center min-h-screen">
+				<div className="text-center">
+					<div className="h-8 w-8 mx-auto mb-4 rounded-full border-4 border-blue-200 border-t-blue-600 animate-spin" />
+					<p className="text-lg text-gray-600">Laster reisevalg ...</p>
+					<p className="text-sm text-gray-400 mt-2">
+						Velg en reise fra menyen øverst
+					</p>
+				</div>
+			</div>
+		);
+	}
 
 	return (
 		<div className="min-h-screen w-full bg-white flex flex-col">
@@ -53,7 +72,7 @@ export default function FullscreenMapPage() {
 			<div className="flex-1">
 				{!loading && locations.length === 0 ? (
 					<div className="flex items-center justify-center h-full text-gray-500">
-						Ingen posisjoner funnet i databasen.
+						Ingen posisjoner funnet for denne reisen.
 					</div>
 				) : (
 					<TravelMap locations={locations} />

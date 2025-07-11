@@ -196,22 +196,21 @@ export default function TravelMap({ locations }: TravelMapProps) {
 
 	// Stage 2: Add markers and polylines when resolvedLocations is ready
 	useEffect(() => {
-		if (
-			!isMapReady ||
-			!mapInstanceRef.current ||
-			resolvedLocations.length === 0
-		)
-			return;
-		setIsMarkersLoading(true);
+		if (!isMapReady || !mapInstanceRef.current) return;
 		const L = window.L;
 		const map = mapInstanceRef.current;
-		// Clean up previous markers and polyline
+		// Always clean up previous markers and polyline
 		markersRef.current.forEach((m) => m.remove());
 		markersRef.current = [];
 		if (polylineRef.current) {
 			polylineRef.current.remove();
 			polylineRef.current = null;
 		}
+		if (resolvedLocations.length === 0) {
+			// No locations: clear map and return
+			return;
+		}
+		setIsMarkersLoading(true);
 		// Add polyline
 		const routeCoordinates = resolvedLocations
 			.map((loc) => [loc.latitude, loc.longitude])

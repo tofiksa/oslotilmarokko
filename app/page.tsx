@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { supabase, type Location } from "@/lib/supabase";
 import {
 	Card,
@@ -22,6 +22,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import AvatarPreview from "@/components/avatar-preview";
 import { reverseGeocode } from "@/lib/geocode";
+import { useJourney } from "@/lib/journey";
 
 // Dynamically import the map component to avoid SSR issues
 const TravelMap = dynamic(() => import("@/components/travel-map"), {
@@ -32,6 +33,7 @@ const TravelMap = dynamic(() => import("@/components/travel-map"), {
 });
 
 export default function HomePage() {
+	const { journeyId } = useJourney();
 	const [locations, setLocations] = useState<Location[]>([]);
 	const [currentLocation, setCurrentLocation] = useState<Location | null>(null);
 	const [loading, setLoading] = useState(true);
@@ -53,42 +55,93 @@ export default function HomePage() {
 		| null
 	>(null);
 
+	// Fetch avatars for the current journey
+	const fetchAvatars = useCallback(async () => {
+		if (!journeyId) {
+			console.warn("fetchAvatars: journeyId is not set, skipping query.");
+			return;
+		}
+		try {
+			const { data } = await supabase
+				.from("avatars")
+				.select("*")
+				.eq("journey_id", journeyId)
+				.order("created_at", { ascending: false });
+			setAvatars(data || []);
+		} catch (error) {
+			console.error("Error fetching avatars:", error);
+		}
+	}, [journeyId]);
+
+	// Fetch expenses summary for the current journey
+	const fetchExpensesSummary = useCallback(async () => {
+		if (!journeyId) {
+			console.warn(
+				"fetchExpensesSummary: journeyId is not set, skipping query.",
+			);
+			return;
+		}
+		try {
+			const { data } = await supabase
+				.from("expenses")
+				.select("amount, currency, category")
+				.eq("journey_id", journeyId);
+			if (data) {
+				const allowedCategories = ["drivstoff", "bomavgift", "ferge", "hotell"];
+				const total = data.reduce((sum, expense) => {
+					if (!allowedCategories.includes(expense.category)) return sum;
+					const amount =
+						expense.currency === "NOK" ? expense.amount : expense.amount * 1.1;
+					return sum + amount;
+				}, 0);
+				setTotalExpenses(total);
+			}
+		} catch (error) {
+			console.error("Error fetching expenses:", error);
+		}
+	}, [journeyId]);
+
+	// Fetch locations for the current journey
+	const fetchLocations = useCallback(async () => {
+		if (!journeyId) {
+			console.warn("fetchLocations: journeyId is not set, skipping query.");
+			return;
+		}
+		try {
+			console.log("fetchLocations: journeyId =", journeyId);
+			const { data, error } = await supabase
+				.from("locations")
+				.select(`
+          *,
+          avatar:avatars(*)
+        `)
+				.eq("journey_id", journeyId)
+				.order("timestamp", { ascending: false });
+
+			if (error) throw error;
+
+			setLocations(data || []);
+			setCurrentLocation(data?.[0] || null);
+		} catch (error) {
+			console.error(
+				"Error fetching locations:",
+				error,
+				"journeyId:",
+				journeyId,
+			);
+		} finally {
+			setLoading(false);
+		}
+	}, [journeyId]);
+
+	// Fetch all data when journeyId changes
 	useEffect(() => {
 		fetchLocations();
 		fetchAvatars();
 		fetchExpensesSummary();
+	}, [fetchLocations, fetchAvatars, fetchExpensesSummary]);
 
-		// Subscribe to real-time updates
-		const subscription = supabase
-			.channel("locations")
-			.on(
-				"postgres_changes",
-				{ event: "INSERT", schema: "public", table: "locations" },
-				async (payload) => {
-					const newLocation = payload.new as Location;
-
-					// Fetch avatar data for the new location
-					if (newLocation.avatar_id) {
-						const { data: avatarData } = await supabase
-							.from("avatars")
-							.select("*")
-							.eq("id", newLocation.avatar_id)
-							.single();
-
-						newLocation.avatar = avatarData;
-					}
-
-					setLocations((prev) => [newLocation, ...prev]);
-					setCurrentLocation(newLocation);
-				},
-			)
-			.subscribe();
-
-		return () => {
-			subscription.unsubscribe();
-		};
-	}, []);
-
+	// Resolve all locations (city/country) when locations change
 	useEffect(() => {
 		let cancelled = false;
 		async function resolveAllLocations() {
@@ -119,6 +172,7 @@ export default function HomePage() {
 		};
 	}, [locations]);
 
+	// Resolve current location when it changes
 	useEffect(() => {
 		let cancelled = false;
 		async function resolveCurrentLocation() {
@@ -155,59 +209,20 @@ export default function HomePage() {
 		};
 	}, [currentLocation]);
 
-	const fetchAvatars = async () => {
-		try {
-			const { data } = await supabase
-				.from("avatars")
-				.select("*")
-				.order("created_at", { ascending: false });
-			setAvatars(data || []);
-		} catch (error) {
-			console.error("Error fetching avatars:", error);
-		}
-	};
-
-	const fetchExpensesSummary = async () => {
-		try {
-			const { data } = await supabase
-				.from("expenses")
-				.select("amount, currency, category");
-			if (data) {
-				const allowedCategories = ["drivstoff", "bomavgift", "ferge", "hotell"];
-				const total = data.reduce((sum, expense) => {
-					if (!allowedCategories.includes(expense.category)) return sum;
-					// Simple conversion to NOK (in real app, use proper exchange rates)
-					const amount =
-						expense.currency === "NOK" ? expense.amount : expense.amount * 1.1;
-					return sum + amount;
-				}, 0);
-				setTotalExpenses(total);
-			}
-		} catch (error) {
-			console.error("Error fetching expenses:", error);
-		}
-	};
-
-	const fetchLocations = async () => {
-		try {
-			const { data, error } = await supabase
-				.from("locations")
-				.select(`
-          *,
-          avatar:avatars(*)
-        `)
-				.order("timestamp", { ascending: false });
-
-			if (error) throw error;
-
-			setLocations(data || []);
-			setCurrentLocation(data?.[0] || null);
-		} catch (error) {
-			console.error("Error fetching locations:", error);
-		} finally {
-			setLoading(false);
-		}
-	};
+	// Guard: Show loading or prompt if journeyId is not set
+	if (!journeyId) {
+		return (
+			<div className="flex items-center justify-center min-h-screen">
+				<div className="text-center">
+					<div className="h-8 w-8 mx-auto mb-4 rounded-full border-4 border-blue-200 border-t-blue-600 animate-spin" />
+					<p className="text-lg text-gray-600">Laster reisevalg ...</p>
+					<p className="text-sm text-gray-400 mt-2">
+						Velg en reise fra menyen øverst
+					</p>
+				</div>
+			</div>
+		);
+	}
 
 	if (loading) {
 		return (
@@ -224,6 +239,8 @@ export default function HomePage() {
 			</div>
 		);
 	}
+
+	// TODO: Consider migrating to React Server Components for even better performance and data fetching patterns.
 
 	return (
 		<div className="bg-gradient-to-br from-blue-50 to-green-50">
