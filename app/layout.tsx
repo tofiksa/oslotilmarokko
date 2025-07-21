@@ -7,6 +7,7 @@ import { Toaster } from "@/components/ui/toaster";
 import Header from "@/components/header";
 import { AuthProvider } from "@/lib/auth";
 import { JourneyProvider } from "@/lib/journey";
+import { Analytics } from "@vercel/analytics/next";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -40,6 +41,7 @@ export default function RootLayout({
 	return (
 		<html lang="no" suppressHydrationWarning>
 			<body className={inter.className}>
+				<Analytics />
 				<ThemeProvider
 					attribute="class"
 					defaultTheme="light"
