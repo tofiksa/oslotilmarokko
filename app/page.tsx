@@ -21,6 +21,7 @@ import {
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import AvatarPreview from "@/components/avatar-preview";
+import ExpensesByCategory from "@/components/expenses-by-category";
 import { reverseGeocode } from "@/lib/geocode";
 import { useJourney } from "@/lib/journey";
 
@@ -304,6 +305,11 @@ export default function HomePage() {
 							<p className="text-sm text-gray-600">Familiemedlemmer</p>
 						</CardContent>
 					</Card>
+				</div>
+
+				{/* Expenses by Category */}
+				<div className="mb-6">
+					<ExpensesByCategory />
 				</div>
 
 				{/* Family Overview */}
