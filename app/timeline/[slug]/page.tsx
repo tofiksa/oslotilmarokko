@@ -331,9 +331,9 @@ export default function TimelinePage() {
 	}
 	const progressSegments = journeyCountries.length - 1;
 
-	// For Marokko→Oslo: fyll fra venstre mot høyre (vanlig)
-	// For Oslo→Marokko: fyll fra høyre mot venstre (speil)
-	const isReverse = direction === "forward"; // Oslo→Marokko = speil, Marokko→Oslo = vanlig
+	// For Oslo→Marokko (forward): fyll fra venstre mot høyre (vanlig)
+	// For Marokko→Oslo (reverse): fyll fra høyre mot venstre (speil)
+	const isReverse = direction === "forward"; // Marokko→Oslo = speil, Oslo→Marokko = vanlig
 	const getVisualIndex = (idx: number) =>
 		isReverse ? journeyCountries.length - 1 - idx : idx;
 	const visualCountryIndex = getVisualIndex(latestCountryIndex);
@@ -347,20 +347,19 @@ export default function TimelinePage() {
 		sortedLocations[0]?.resolvedCountry,
 	);
 
-	// Fix: If the latest location is at the end of the journeyCountries array (for the current direction),
-	// the car should be at the end of the bar. If at the start, it should be at the start.
-	// The progress bar should always fill from left to right visually, regardless of direction.
-	// So, we need to map the latestCountryIndex to a left-to-right progress value.
-	const progress =
-		progressSegments > 0 ? latestCountryIndex / progressSegments : 0;
-	const carCenterProgress =
-		(latestCountryIndex + 0.5) / journeyCountries.length;
+	// Create visual countries array in correct order for display
+	const visualCountries = isReverse
+		? [...journeyCountries].reverse()
+		: journeyCountries;
 
-	// For the car icon, always move left-to-right visually, regardless of direction.
-	// For the progress bar segments, fill left-to-right for both directions.
-	// So, if direction is 'reverse', invert the index for segment coloring and car position.
-	// const getVisualIndex = (idx: number) =>
-	// 	direction === "reverse" ? journeyCountries.length - 1 - idx : idx;
+	// Progress calculation based on visual index (left-to-right always)
+	const progress =
+		progressSegments > 0 ? visualCountryIndex / progressSegments : 0;
+	const carCenterProgress =
+		(visualCountryIndex + 0.5) / journeyCountries.length;
+
+	console.log("journeyCountries", journeyCountries);
+	console.log("visualCountries", visualCountries);
 
 	return (
 		<div className="min-h-screen w-full bg-gradient-to-br from-blue-50 to-yellow-50 flex flex-col items-center justify-start">
@@ -386,7 +385,7 @@ export default function TimelinePage() {
 									: "text-gray-500"
 							}
 						>
-							Oslo → Marokko
+							Norge → Marokko
 						</span>
 						<span
 							className={
@@ -395,14 +394,14 @@ export default function TimelinePage() {
 									: "text-gray-500"
 							}
 						>
-							Marokko → Oslo
+							Marokko → Norge
 						</span>
 					</div>
 				</div>
-
 				{/* Flag legend above the progress bar */}
+
 				<div className="flex justify-between w-full max-w-2xl mb-2 px-1">
-					{journeyCountries.map((country, idx) => (
+					{visualCountries.map((country, idx) => (
 						<span key={country} className="text-xl sm:text-2xl select-none">
 							{getCountryFlag(country)}
 						</span>
@@ -410,7 +409,7 @@ export default function TimelinePage() {
 				</div>
 				{/* Segmented progress bar with car inside */}
 				<div className="h-6 flex rounded-full overflow-visible border border-gray-300 bg-gray-100 relative w-full max-w-2xl">
-					{journeyCountries.map((country, idx) => {
+					{visualCountries.map((country, idx) => {
 						const isFilled = idx < visualCountryIndex;
 						const isCurrent = idx === visualCountryIndex;
 						return (
@@ -422,8 +421,7 @@ export default function TimelinePage() {
 									<span
 										className="text-xl sm:text-2xl transition-all duration-500"
 										style={{
-											transform:
-												direction === "forward" ? "scaleX(-1)" : undefined,
+											transform: "scaleX(-1)",
 										}}
 										title="Reisens fremdrift"
 									>
@@ -434,7 +432,6 @@ export default function TimelinePage() {
 						);
 					})}
 				</div>
-
 				{/* Timeline: globally sorted, with country heading only when country changes */}
 				<div className="space-y-10">
 					{loading ? (

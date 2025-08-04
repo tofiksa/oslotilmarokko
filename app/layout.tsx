@@ -12,9 +12,9 @@ import { Analytics } from "@vercel/analytics/next";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-	title: "Oslo til Marokko - Familiens Reisesporing",
+	title: "Norge til Marokko (og tilbake) - Familiens Reisesporing",
 	description:
-		"Følg vår families episke biltur fra Oslo til Marokko med sanntids posisjonssporing, reisekostnader og familie-avatarer.",
+		"Følg vår families episke biltur fra Norge til Marokko med sanntids posisjonssporing, reisekostnader og familie-avatarer.",
 	keywords: [
 		"reise",
 		"familie",
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
 	],
 	authors: [{ name: "Familie Reise" }],
 	openGraph: {
-		title: "Oslo til Marokko Eventyr",
+		title: "Norge til Marokko Eventyr",
 		description: "Følg vår families episke biltur gjennom Europa og Afrika",
 		type: "website",
 	},

@@ -340,7 +340,7 @@ function ExpensesPageContent() {
 						💳 Reisekostnader
 					</h1>
 					<p className="text-base sm:text-lg text-gray-600 mb-4 px-2">
-						Hold oversikt over alle utgifter på Oslo til Marokko-turen
+						Hold oversikt over alle utgifter på Norge til Marokko-turen
 					</p>
 					<div className="bg-white rounded-lg p-4 shadow-lg inline-block">
 						<p className="text-sm text-gray-600">Total kostnad (ca.)</p>

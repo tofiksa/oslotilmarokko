@@ -6,7 +6,7 @@ export default function HeroSection() {
 	return (
 		<div className="text-center mb-6 sm:mb-8">
 			<h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-2">
-				🚗 Oslo til Marokko Eventyr
+				🚗 Norge til Marokko Eventyr
 			</h1>
 			<p className="text-base sm:text-lg text-gray-600 mb-2 px-2">
 				Følg vår families episke biltur gjennom Europa og Afrika

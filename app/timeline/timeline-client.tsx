@@ -229,7 +229,7 @@ export default function TimelinePage({
 			<div className="w-full max-w-4xl px-2 sm:px-6 py-8">
 				<div className="text-center mb-8">
 					<h1 className="text-4xl font-bold text-gray-900 mb-2">
-						🚗 Oslo til Marokko: Tidslinje
+						🚗 Norge til Marokko: Tidslinje
 					</h1>
 					<p className="text-lg text-gray-600 mb-4">
 						Hele reisen, land for land, fra start til mål

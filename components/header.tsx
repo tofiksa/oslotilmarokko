@@ -169,7 +169,7 @@ export default function Header() {
 					<Link href="/" className="flex items-center space-x-2">
 						<MapPin className="h-6 w-6 text-blue-600" />
 						<span className="text-xl font-bold text-gray-900 hidden sm:inline-block">
-							Oslo til Marokko
+							Norge til Marokko
 						</span>
 						<span className="text-lg font-bold text-gray-900 sm:hidden">
 							Reisesporing
@@ -241,7 +241,7 @@ export default function Header() {
 								<div className="flex items-center space-x-2 mb-6">
 									<MapPin className="h-6 w-6 text-blue-600" />
 									<span className="text-xl font-bold text-gray-900">
-										Oslo til Marokko
+										Norge til Marokko
 									</span>
 								</div>
 
