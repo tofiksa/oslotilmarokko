@@ -104,7 +104,7 @@ export class ImageConverter {
 
   static getSupportedFormats(): Array<{ value: "jpeg" | "png" | "webp"; label: string; description: string }> {
     const canvas = document.createElement("canvas")
-    const formats = [
+    const formats: Array<{ value: "jpeg" | "png" | "webp"; label: string; description: string }> = [
       { value: "jpeg" as const, label: "JPEG", description: "Beste for fotografier (mindre filstørrelse)" },
       { value: "png" as const, label: "PNG", description: "Beste for grafikk med transparens" },
     ]

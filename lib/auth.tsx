@@ -5,56 +5,90 @@ import {
 	useContext,
 	useState,
 	useEffect,
+	useCallback,
 	type ReactNode,
 } from "react";
 
 interface AuthContextType {
 	isAuthenticated: boolean;
-	login: (password: string) => boolean;
-	logout: () => void;
+	login: (password: string) => Promise<boolean>;
+	logout: () => Promise<void>;
+	isLoading: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// Use NEXT_PUBLIC_ prefix for client-side env variables in Next.js
-const CORRECT_PASSWORD =
-	process.env.NEXT_PUBLIC_AUTH_PASSWORD ||
-	(() => {
-		if (typeof window !== "undefined") {
-			console.warn(
-				"Warning: NEXT_PUBLIC_AUTH_PASSWORD is not set in the environment. Login will always fail.",
-			);
-		}
-		return "";
-	})();
-
 export function AuthProvider({ children }: { children: ReactNode }) {
 	const [isAuthenticated, setIsAuthenticated] = useState(false);
+	const [isLoading, setIsLoading] = useState(true);
 
-	useEffect(() => {
-		// Check if user was previously authenticated
-		const authStatus = localStorage.getItem("travel-auth");
-		if (authStatus === "authenticated") {
-			setIsAuthenticated(true);
+	const checkAuthStatus = useCallback(async () => {
+		try {
+			const response = await fetch("/api/auth", {
+				method: "GET",
+				credentials: "include",
+			});
+
+			if (response.ok) {
+				const data = await response.json();
+				setIsAuthenticated(data.authenticated);
+			} else {
+				setIsAuthenticated(false);
+			}
+		} catch (error) {
+			console.error("Auth check failed:", error);
+			setIsAuthenticated(false);
+		} finally {
+			setIsLoading(false);
 		}
 	}, []);
 
-	const login = (password: string): boolean => {
-		if (password === CORRECT_PASSWORD) {
-			setIsAuthenticated(true);
-			localStorage.setItem("travel-auth", "authenticated");
-			return true;
+	useEffect(() => {
+		// Check authentication status on mount
+		checkAuthStatus();
+	}, [checkAuthStatus]);
+
+	const login = async (password: string): Promise<boolean> => {
+		try {
+			const response = await fetch("/api/auth", {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+				},
+				credentials: "include",
+				body: JSON.stringify({ password }),
+			});
+
+			if (response.ok) {
+				setIsAuthenticated(true);
+				return true;
+			} else {
+				const error = await response.json();
+				console.error("Login failed:", error.error);
+				return false;
+			}
+		} catch (error) {
+			console.error("Login error:", error);
+			return false;
 		}
-		return false;
 	};
 
-	const logout = () => {
-		setIsAuthenticated(false);
-		localStorage.removeItem("travel-auth");
+	const logout = async (): Promise<void> => {
+		try {
+			await fetch("/api/auth", {
+				method: "DELETE",
+				credentials: "include",
+			});
+			setIsAuthenticated(false);
+		} catch (error) {
+			console.error("Logout error:", error);
+			// Still set as logged out even if API call fails
+			setIsAuthenticated(false);
+		}
 	};
 
 	return (
-		<AuthContext.Provider value={{ isAuthenticated, login, logout }}>
+		<AuthContext.Provider value={{ isAuthenticated, login, logout, isLoading }}>
 			{children}
 		</AuthContext.Provider>
 	);
