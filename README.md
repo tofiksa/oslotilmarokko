@@ -1,75 +1,94 @@
-## Funksjoner
+# Oslo til Marokko – Oppsettsguide
 
-\`\`\`markdown
-## 📱 Progressive Web App (PWA)
+Denne README beskriver forutsetningene og stegene du trenger for å bygge din egen applikasjon basert på dette prosjektet, samt hvordan du kjører den lokalt og på en ekstern server.
 
-Appen kan installeres som en native app på telefonen din:
+## Forutsetninger
+- Node.js 18.17+ (anbefalt Node 20 LTS) og npm 10+
+- Git
+- Supabase-prosjekt med Postgres (gratis-nivå fungerer fint)
+- Tilgang til `psql` eller Supabase SQL Editor for å kjøre migrasjonene i `scripts/`
+- Valgfritt: OpenSSL eller Node for å generere sikre hemmeligheter
 
-### iOS (iPhone/iPad)
-1. Åpne appen i Safari
-2. Trykk på "Del"-knappen (firkant med pil opp)
-3. Velg "Legg til på hjemskjerm"
-4. Trykk "Legg til"
+## Hurtigstart (lokalt)
+1) Klon repoet  
+`git clone <din-fork-eller-url> && cd oslotilmarokko`
 
-### Android
-1. Åpne appen i Chrome
-2. Trykk på "Installer app"-banneret som vises
-3. Eller: Trykk på meny (tre prikker) → "Installer app"
+2) Installer avhengigheter  
+`npm install`
 
-### Desktop (Chrome/Edge)
-1. Åpne appen i nettleseren
-2. Trykk på install-ikonet i adresselinjen
-3. Eller: Meny → "Installer Oslo til Marokko..."
+3) Kopier miljøfil og fyll inn verdier  
+`cp env.template .env.local`  
+Oppdater alle felter (se egen seksjon under).
 
-### PWA-funksjoner
-- ✅ **Offline-tilgang** - Fungerer uten internett
-- ✅ **Push-varsler** - Få beskjed om oppdateringer
-- ✅ **Hjemskjerm-ikon** - Rask tilgang som native app
-- ✅ **Fullskjerm-modus** - Ingen nettleser-UI
-- ✅ **Hurtigsnarveier** - Direkte til kostnader og admin
+4) Kjør database-migrasjoner mot Supabase-prosjektet ditt  
+Se «Migrasjoner» nedenfor for rekkefølge og kommandoer.
 
-## Adding a New Journey
+5) Start utviklingsserver  
+`npm run dev`  
+Appen kjører normalt på http://localhost:3000.
 
-**If you haven't already, run the migration script:**
+## Miljøvariabler (fra `env.template`)
+- `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`: Supabase-prosjektets URL og anon key (fås fra Supabase Dashboard → Project Settings → API).
+- `AUTH_PASSWORD`: Passordet som beskytter appen. Bruk et sterkt, unikt passord.
+- `JWT_SECRET`: Hemmelig nøkkel for signering av tokens. Generer med f.eks. `openssl rand -base64 32`.
+- `NOMINATIM_USER_AGENT`: Identifikator for geokoding (f.eks. `oslotilmarokko/1.0`).
+- `NEXT_PUBLIC_VERCEL_ANALYTICS_ID`: Valgfri, kun om du bruker Vercel Analytics.
+- Sett `NODE_ENV=production` i produksjon.
 
-```sh
-psql < scripts/008-create-journeys-table.sql
-```
+Legg verdiene i `.env.local` (lokalt) og i miljøoppsettet til hostingen din (produksjon). Ikke commit hemmeligheter.
 
-This will create the `journeys` table and add the necessary `journey_id` columns to other tables.
+## Supabase-oppsett
+1) Opprett et nytt Supabase-prosjekt.  
+2) Kopier `SUPABASE_URL` og `ANON_KEY` fra Project Settings → API.  
+3) Kjør SQL-migrasjonene i denne rekkefølgen (via Supabase SQL Editor eller `psql`):
+   - `scripts/001-create-tables.sql`
+   - `scripts/002-create-avatars.sql`
+   - `scripts/003-update-norwegian-avatars.sql`
+   - `scripts/004-update-family-avatars.sql`
+   - `scripts/005-create-expenses-table.sql`
+   - `scripts/005-create-expenses-table-fixed.sql`
+   - `scripts/006-enable-rls-security.sql`
+   - `scripts/007-setup-image-storage.sql`
+   - `scripts/008-create-journeys-table.sql`
 
-### 1. Add the journey to the database
+   Eksempel med `psql` (erstatt URL og cred):  
+   `psql "$SUPABASE_DB_URL" -f scripts/001-create-tables.sql`
 
-You can insert a new journey using SQL or the Supabase dashboard:
+4) Bekreft at RLS og policies ble opprettet (via Supabase Dashboard → Table editor → Policies).
 
-```sql
-INSERT INTO journeys (name, slug, start_location, end_location, description)
-VALUES ('New Adventure', 'new-adventure', 'Start City', 'End City', 'Description of the journey');
-```
-- The `slug` should be unique and URL-friendly.
-- The `id` will be generated automatically (UUID).
-- **Tip:** In the Supabase dashboard, go to the `journeys` table and use the "Insert Row" button for a user-friendly interface.
+## Kjøre lokalt (detaljert)
+- Utvikling: `npm run dev`
+- Lint (anbefalt før PR/deploy): `npm run lint`
+- Bygg-verifisering: `npm run build`
 
-### 2. Assign data to the journey
-- When adding locations, avatars, or expenses, set the `journey_id` field to the ID of the journey you want them to belong to.
-- **How to find the journey ID:**
-  - After inserting, you can run:
-    ```sql
-    SELECT id, name, slug FROM journeys;
-    ```
-  - Or view the `id` column in the Supabase dashboard under the `journeys` table.
-- The UI will automatically filter and display data for the selected journey.
+Pålogging: Appen bruker `AUTH_PASSWORD` for autentisering. Sett et sterkt passord i `.env.local` før du starter.
 
-### 3. Using the UI
-- The journey selector in the header will show all journeys from the database.
-- Select the desired journey to view or add data for that trip.
+## Bygge og kjøre i produksjon (self-host)
+1) Installer avhengigheter og bygg:  
+   `npm install`  
+   `npm run build`
+2) Start produksjonsserver:  
+   `NODE_ENV=production npm run start`  
+3) Kjør bak en reverse proxy (Nginx/Caddy) med HTTPS aktivert.  
+4) Sørg for at alle miljøvariabler er satt i serverens miljø (ikke i repo).
 
-### 4. (Optional) Migrate existing data
-- If you have existing locations, avatars, or expenses, you can update them to reference a journey:
+Prosess manager-anbefaling: `pm2 start "npm run start" --name oslotilmarokko`
 
-```sql
-UPDATE locations SET journey_id = (SELECT id FROM journeys WHERE slug = 'oslo-marokko') WHERE journey_id IS NULL;
-UPDATE avatars SET journey_id = (SELECT id FROM journeys WHERE slug = 'oslo-marokko') WHERE journey_id IS NULL;
-UPDATE expenses SET journey_id = (SELECT id FROM journeys WHERE slug = 'oslo-marokko') WHERE journey_id IS NULL;
-```
-- **Tip:** You can do this in the SQL editor or with the Supabase dashboard's table editor for a no-code approach.
+## Deploy til Vercel (alternativ)
+1) Importer repoet i Vercel.  
+2) Sett miljøvariabler i «Project Settings → Environment Variables».  
+3) Vercel bygger automatisk via `npm run build`.  
+4) Legg til nødvendige header- og sikkerhetsinnstillinger i prosjektet hvis du bruker egendefinert domene (HTTPS er på som standard).
+
+## Sikkerhetsnotater
+- Bruk sterke verdier for `AUTH_PASSWORD` og `JWT_SECRET` (ikke gjenbruk passord).  
+- Del aldri `JWT_SECRET` eller andre hemmeligheter.  
+- Hold `NEXT_PUBLIC_*` fri for sensitive data – de sendes til klienten.  
+- Aktiver HTTPS i alle miljøer.  
+- Roter nøkler hvis de kan ha blitt eksponert.
+
+## Feilsøking
+- «Port already in use»: Stopp prosessen på port 3000 eller start med `PORT=4000 npm run dev`.
+- «Unauthorized» i appen: Sjekk at `AUTH_PASSWORD` i `.env.local` matcher det du bruker ved innlogging.
+- Migrasjoner feiler: Verifiser rekkefølgen og at du peker mot riktig database-URL/API-nøkkel i Supabase.
+
